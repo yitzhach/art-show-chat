@@ -322,6 +322,12 @@ function drawKeepingComposer(root, html, sel, keep) {
   return true;
 }
 
+// Quick replies: a row of tappable answers above the message box, like Messenger. items: [label, attributes].
+function quickRow(items) {
+  if (!items.length) return "";
+  return `<div class="quick" role="group" aria-label="Quick replies">${items.map(([label, attrs]) => `<button type="button" class="qr" ${attrs}>${esc(label)}</button>`).join("")}</div>`;
+}
+
 // ---------- reactions: double-tap for a heart, press and hold (or right-click) for the rest ----------
 const RX = [["heart", "❤️", "Heart"], ["up", "👍", "Thumbs up"], ["down", "👎", "Thumbs down"], ["haha", "😂", "Laugh"], ["bang", "‼️", "Exclamation"], ["q", "❓", "Question"]];
 function rxPills(seq, map, me, nameOf) {
@@ -599,7 +605,7 @@ function ChatApp(code, sess) {
     annUrgent: true,
     gallery: cached.gallery || { booth: [], pieces: [] }, galDirty: false, galState: "",
     groups: cached.groups || [], reactions: cached.reactions || {}, rseq: cached.rseq || 0, synced: false,
-    ng: { picked: [], q: "" }, gadd: [], typing: {},
+    ng: { picked: [], q: "" }, gadd: [], typing: {}, reads: cached.reads || {},
     alerts: pushSupported() && Notification.permission === "granted" ? "on" : "off",
     ins: null, insAt: 0, data: null, allBooths: false,
   };
@@ -619,7 +625,7 @@ function ChatApp(code, sess) {
   function save() {
     const kept = S.messages.slice(-1500), seqs = new Set(kept.map((m) => m.seq)), rx = {};
     for (const k in S.reactions) if (seqs.has(Number(k))) rx[k] = S.reactions[k];
-    store.set(CK, { me: S.me, show: S.show, members: S.members, buyers: S.buyers, messages: kept, lastSeq: S.lastSeq, ann: S.ann, gallery: S.gallery, groups: S.groups, reactions: rx, rseq: S.rseq });
+    store.set(CK, { me: S.me, show: S.show, members: S.members, buyers: S.buyers, messages: kept, lastSeq: S.lastSeq, ann: S.ann, gallery: S.gallery, groups: S.groups, reactions: rx, rseq: S.rseq, reads: S.reads });
   }
   function applyReactions(list) {
     for (const x of list || []) {
@@ -673,6 +679,7 @@ function ChatApp(code, sess) {
     if (d.gallery && !S.galDirty) S.gallery = d.gallery;
     if (d.groups) S.groups = d.groups;
     applyReactions(d.reactions);
+    if (d.reads) { S.reads = {}; for (const x of d.reads) gotRead(x, false); }
     if (d.rseq != null) S.rseq = Math.max(S.rseq, d.rseq);
     S.synced = true;
     merge(d.messages);
@@ -731,6 +738,7 @@ function ChatApp(code, sess) {
       else if (d.t === "sync") sync();
       else if (d.t === "react") { applyReactions([d]); save(); render({ soft: true }); }
       else if (d.t === "typing") gotTyping(d);
+      else if (d.t === "read") { gotRead(d); save(); render({ soft: true }); }
       else if (d.t === "insights") { if (view() === "insights" || view() === "buyers") loadIns(); }
     };
     ws.onclose = (e) => {
@@ -831,6 +839,37 @@ function ChatApp(code, sess) {
     if (document.visibilityState !== "visible") return;
     const s = lastSeqIn(ch);
     if (s > (S.read[ch] || 0)) { S.read[ch] = s; saveRead(); }
+    tellRead(ch, s);
+  }
+  // ----- "Seen": tell the others in a DM, group or buyer chat how far you've read -----
+  const readSent = {};
+  function tellRead(ch, seq) {
+    if (!seq || ch === "group" || ch === "ann" || (readSent[ch] || 0) >= seq) return;
+    // Only worth sending when someone else wrote something since.
+    if (!S.messages.some((m) => m.ch === ch && m.seq > (readSent[ch] || 0) && m.from !== S.me.id && m.kind !== "system")) { readSent[ch] = seq; return; }
+    readSent[ch] = seq;
+    if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify({ t: "read", ch, seq })); return; } catch {} }
+    api(`/show/${code}/read`, { method: "POST", token, body: { ch, seq } }).then((r) => { if (!r.ok && readSent[ch] === seq) delete readSent[ch]; });
+  }
+  function gotRead(d, draw = true) {
+    if (!d || d.who === S.me.id) return;
+    const map = S.reads[d.ch] || (S.reads[d.ch] = {});
+    if (!map[d.who] || map[d.who].seq < d.seq) map[d.who] = { seq: d.seq, ts: d.ts || Date.now() };
+  }
+  // Under your latest message, when it's the last word in the chat: who has seen it.
+  function seenHtml(ch, m) {
+    if (!m || m.from !== S.me.id || ch === "group" || ch === "ann") return "";
+    const map = S.reads[ch] || {};
+    const who = Object.keys(map).filter((id) => map[id].seq >= m.seq && id !== S.me.id);
+    if (!who.length) return "";
+    if (ch.startsWith("g:")) {
+      const g = groupOf(ch.slice(2)), others = g ? g.members.filter((id) => id !== S.me.id).length : who.length;
+      const names = who.map((id) => nameOf(id).split(/\s+/)[0]);
+      const label = who.length >= others && others > 1 ? "Seen by everyone" : names.length > 3 ? `Seen by ${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : `Seen by ${names.join(", ")}`;
+      return `<p class="seen-by" data-seen="${esc(ch)}">${esc(label)}</p>`;
+    }
+    const t = Math.max(...who.map((id) => map[id].ts || 0));
+    return `<p class="seen-by" data-seen="${esc(ch)}">Seen${t ? " " + esc(fmtTime(t)) : ""}</p>`;
   }
   function updateBadges() {
     const total = unread("group") + unreadPrefix("dm:") + unreadGroups() + unreadPrefix("buy:");
@@ -926,6 +965,10 @@ function ChatApp(code, sess) {
       const d = fmtDay(m.ts);
       if (d !== day) { out += `<p class="daymark">${d}</p>`; day = d; prev = null; }
       out += msgHtml(m, prev); prev = m;
+    }
+    if (chs.length === 1 && !pend.length) {
+      const last = [...list].reverse().find((m) => m.kind !== "system");
+      out += seenHtml(chs[0], last);
     }
     for (const o of pend) out += pendingHtml(o);
     return `<div class="msgs">${out}${dots}</div>`;
@@ -1112,7 +1155,21 @@ function ChatApp(code, sess) {
     }
     return `<section class="screen">${subBar(esc(b.name || "Visitor"), "Buyer · from your QR card")}
       <div class="contactbar">${contact || `<span class="none">No phone or email. They see your reply when they come back to the page.</span>`}<a href="#" data-act="copy-buyer" data-id="${esc(bid)}">Copy their chat link</a>${b.phone && !b.moved ? `<a href="#" data-act="send-thread" data-id="${esc(bid)}" data-via="text">Text them the whole chat</a>` : ""}</div>${banners()}${moved}
-      ${chatArea([ch], "")}${follow}${composer(ch, "Reply to " + (b.name || "this buyer"))}</section>`;
+      ${chatArea([ch], "")}${follow}${artistQuick(b)}${composer(ch, "Reply to " + (b.name || "this buyer"))}</section>`;
+  }
+  // Quick replies for a buyer chat: a tap puts the words in the box, so you can add to them before sending.
+  function artistQuick(b) {
+    const ch = "buy:" + b.id;
+    const lastBuyer = [...S.messages].reverse().find((m) => m.ch === ch && m.from === b.id && m.kind === "text");
+    const pc = lastBuyer && lastBuyer.meta && lastBuyer.meta.pieceId ? S.gallery.pieces.find((x) => x.id === lastBuyer.meta.pieceId) : null;
+    const list = [];
+    if (pc && pc.price && !pc.sold) list.push(`${pc.title || "It"} is ${pc.price}.`);
+    if (pc && pc.sold) list.push(`Sorry, ${pc.title || "that piece"} has sold. I have others like it.`);
+    else list.push(`Yes, ${pc ? (pc.title || "it") + " is" : "it's"} still available.`);
+    list.push(S.me.booth ? `Come see it at Booth ${S.me.booth}.` : "Come see it at my booth.");
+    list.push("Yes, I can ship it. Where to?");
+    list.push("Send me a photo of your wall and I'll show you how it would look.");
+    return quickRow(list.map((t) => [t, `data-act="qfill" data-q="${esc(t)}"`]));
   }
   function vGone(text) {
     return `<section class="screen">${subBar("Not found", "")}<div class="empty"><p>${esc(text)}</p></div></section>`;
@@ -1494,6 +1551,14 @@ function ChatApp(code, sess) {
     if (t.dataset.urgent) { S.annUrgent = t.dataset.urgent === "1"; return render(); }
     const act = t.dataset.act;
     if (act === "back") { e.preventDefault(); return goBack(); }
+    if (act === "qfill") {
+      const input = $("#compose-input"); if (!input) return;
+      const v = input.value.trim();
+      input.value = v ? `${v} ${t.dataset.q}` : t.dataset.q;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.focus(); try { input.setSelectionRange(input.value.length, input.value.length); } catch {}
+      return;
+    }
     if (act === "to-bottom") { pill = 0; t.remove(); lastHtml = ""; const sc = $("#scroller"); if (sc) sc.scrollTo({ top: sc.scrollHeight, behavior: "smooth" }); return; }
     if (act === "me-photo") {
       const ph = await pickPhotoPair(); if (!ph) return;
@@ -1740,7 +1805,8 @@ async function Buyer(code, artistId) {
   const cached = store.get(CK, {});
   AV_CODE = code;
   let typingUntil = 0, typingSentAt = 0;
-  const B = { artist: cached.artist || null, show: cached.show || null, buyer: cached.buyer || null, gallery: cached.gallery || null, piece: null, reactions: cached.reactions || {}, messages: cached.messages || [], outbox: store.get("asc.boutbox." + key, []), online: true, alerts: pushSupported() && Notification.permission === "granted" ? "on" : "off" };
+  let readSentB = 0, showWhen = false, startPhoto = null;
+  const B = { reads: cached.reads || {}, artist: cached.artist || null, show: cached.show || null, buyer: cached.buyer || null, gallery: cached.gallery || null, piece: null, reactions: cached.reactions || {}, messages: cached.messages || [], outbox: store.get("asc.boutbox." + key, []), online: true, alerts: pushSupported() && Notification.permission === "granted" ? "on" : "off" };
   let ws = null, backoff = 1000, openedAt = 0, flushing = false, lastHtml = "", sendTries = 0, retryTimer = null, lastPong = Date.now();
 
   let info = await api(`/show/${code}/artist?id=${artistId}`, { timeout: 10000 });
@@ -1772,7 +1838,21 @@ async function Buyer(code, artistId) {
     return boothN() ? `<button type="button" class="heart ${on ? "on" : ""}" data-bfav-booth aria-pressed="${on}" aria-label="${on ? "Saved. Tap to remove" : "Save this booth"}">${HEART(on)}</button>` : "";
   }
   const sess = () => buyerSessions()[key];
-  const saveCache = () => store.set(CK, { artist: B.artist, show: B.show, buyer: B.buyer, gallery: B.gallery, reactions: B.reactions, messages: B.messages.slice(-500) });
+  const saveCache = () => store.set(CK, { artist: B.artist, show: B.show, buyer: B.buyer, gallery: B.gallery, reactions: B.reactions, reads: B.reads, messages: B.messages.slice(-500) });
+  function gotReadB(x) {
+    if (!x || x.who !== artistId) return;
+    if (!B.reads[x.who] || B.reads[x.who].seq < x.seq) B.reads[x.who] = { seq: x.seq, ts: x.ts || Date.now() };
+  }
+  // Let the artist see "Seen" once their reply is on this screen.
+  function tellReadB() {
+    const s = sess(); if (!s || document.visibilityState !== "visible") return;
+    let top = 0; for (const m of B.messages) if (m.from === artistId && m.seq > top) top = m.seq;
+    if (!top || top <= readSentB) return;
+    readSentB = top;
+    const ch = "buy:" + meId(); if (!meId()) { readSentB = 0; return; }
+    if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify({ t: "read", ch, seq: top })); return; } catch {} }
+    api(`/show/${code}/read`, { method: "POST", token: s.token, body: { ch, seq: top } }).then((r) => { if (!r.ok && readSentB === top) readSentB = 0; });
+  }
   const meId = () => (B.buyer && B.buyer.id) || "";
   function setReaction(x) {
     const map = B.reactions[x.seq] || (B.reactions[x.seq] = {});
@@ -1800,6 +1880,7 @@ async function Buyer(code, artistId) {
     if (!r.ok) { B.online = r.status !== 0; return render(); }
     B.online = true; B.buyer = r.data.buyer; if (r.data.artist) B.artist = r.data.artist; if (r.data.gallery) B.gallery = r.data.gallery;
     if (r.data.reactions) { B.reactions = {}; for (const x of r.data.reactions) setReaction(x); }
+    if (r.data.reads) { B.reads = {}; for (const x of r.data.reads) gotReadB(x); }
     merge(r.data.messages); saveCache(); render();
   }
   async function flush() {
@@ -1819,7 +1900,7 @@ async function Buyer(code, artistId) {
       if (r.ok) {
         sendTries = 0; B.online = true;
         if (!s && r.data.token) { saveBuyer(key, { token: r.data.token }); B.buyer = r.data.buyer; setManifest(`/b/${code}/${artistId}?k=${r.data.token}`, `${A().name}`); connect(); }
-        B.outbox.shift(); saveOutbox(); merge([r.data.message]);
+        B.outbox.shift(); saveOutbox(); if (r.data.message) merge([r.data.message]);
         if (!s) { flushing = false; return flush(); }
         continue;
       }
@@ -1848,6 +1929,7 @@ async function Buyer(code, artistId) {
           if (away) toast(`New reply from ${first()}`, () => { const s2 = $("#scroller"); if (s2) s2.scrollTo({ top: s2.scrollHeight, behavior: "smooth" }); });
         }
       } else if (d.t === "gallery") { B.gallery = d.g; saveCache(); render(); }
+      else if (d.t === "read") { gotReadB(d); saveCache(); render(); }
       else if (d.t === "react") { setReaction(d); saveCache(); render(); }
     };
     ws.onclose = () => { ws = null; if (openedAt && Date.now() - openedAt > 15000) backoff = 1000; openedAt = 0; setTimeout(connect, backoff); backoff = Math.min(backoff * 2, 20000); };
@@ -1904,8 +1986,39 @@ async function Buyer(code, artistId) {
       const mine = m.from !== artistId;
       const pills = rxPills(m.seq, B.reactions[m.seq], meId(), (id) => (id === meId() ? "You" : id === artistId ? A().name : ""));
       return `<div class="msg ${mine ? "me" : ""}" data-seq="${m.seq}">${mine ? "" : avatar(A(), "sm")}<div class="body rxz">${pieceCard(code, m)}${m.meta && m.meta.img ? photoHtml(imgUrl(code, m.meta.img)) : ""}${m.body ? `<div class="bubble">${pieceInline(m)}${linkify(m.body)}</div>` : ""}${pills}<span class="state">${mine ? "You" : esc(first())} · ${fmtDay(m.ts)} ${fmtTime(m.ts)}</span></div></div>`;
-    }).join("") + (typingUntil > Date.now() ? `<div class="msg typing" role="status">${avatar(A(), "sm")}<div class="body"><div class="bubble dots" aria-hidden="true"><i></i><i></i><i></i></div><span class="state">${esc(first())} is typing</span></div></div>` : "") + B.outbox.map((o) => `<div class="msg me pending"><div class="body">${pendingPiece(o)}${o.photo ? photoHtml(o.photo) : ""}${o.body ? `<div class="bubble">${linkify(o.body)}</div>` : ""}<span class="state">${B.online ? "Sending…" : "Waiting for signal, it'll send by itself"}</span></div></div>`).join("");
+    }).join("") + seenB() + (typingUntil > Date.now() ? `<div class="msg typing" role="status">${avatar(A(), "sm")}<div class="body"><div class="bubble dots" aria-hidden="true"><i></i><i></i><i></i></div><span class="state">${esc(first())} is typing</span></div></div>` : "") + B.outbox.filter((o) => !o.photoNext).map((o) => `<div class="msg me pending"><div class="body">${pendingPiece(o)}${o.photo ? photoHtml(o.photo) : ""}${o.body ? `<div class="bubble">${linkify(o.body)}</div>` : ""}<span class="state">${B.online ? "Sending…" : "Waiting for signal, it'll send by itself"}</span></div></div>`).join("");
     return `<div class="msgs" style="padding:0">${items}</div>`;
+  }
+
+  function seenB() {
+    if (B.outbox.length) return "";
+    const last = [...B.messages].reverse().find((m) => m.kind !== "move");
+    const r = B.reads[artistId];
+    if (!last || last.from === artistId || !r || r.seq < last.seq) return "";
+    return `<p class="seen-by">Seen by ${esc(first())}${r.ts ? " " + esc(fmtTime(r.ts)) : ""}</p>`;
+  }
+  // Quick replies. In the chat a tap sends it; on the first screen it goes in the message box.
+  const showWhere = () => [B.show && B.show.dates, B.show && B.show.venue].filter(Boolean).join(" · ");
+  function buyerQuick(start) {
+    const pc = pieceById(B.piece);
+    const it = pc ? pc.title || "this piece" : "";
+    const items = [
+      pc ? `Is ${it} still available?` : "Is it still available?",
+      pc ? `What's the price of ${it}?` : "What are your prices?",
+      "Do you ship?",
+    ].map((t) => [t, `data-qr="${esc(t)}"`]);
+    items.push(["Would it suit my wall? Send a photo", `data-qr-wall`]);
+    if (!start && showWhere()) items.push(["Show dates and booth", `data-qr-when`]);
+    return quickRow(items);
+  }
+  function whenCard() {
+    if (!showWhen) return "";
+    const a = A();
+    return `<div class="card whencard"><p class="label">${esc(B.show ? B.show.name : "The show")}</p><p>${esc(showWhere())}</p>${a.booth ? `<p><b>${esc(first())} is at Booth ${esc(a.booth)}</b></p>` : ""}</div>`;
+  }
+  function startPhotoHtml() {
+    if (!startPhoto) return `<button type="button" class="btn small ghost" id="b-start-photo">${PHOTO_ICON} Add a photo, like your wall</button>`;
+    return `<div class="startphoto"><img src="${esc(startPhoto)}" alt="Your photo"><span class="grow small">This photo goes with your message.</span><button type="button" class="linkbtn" id="b-start-photo-del">Remove</button></div>`;
   }
 
   function carryOn() {
@@ -1953,7 +2066,7 @@ async function Buyer(code, artistId) {
       html = `<section class="screen"><div class="scroll"><form class="pad" id="start">
         ${head()}
         ${galleryHtml(true)}
-        <div class="field"><label class="label" for="b-msg">Message ${esc(first())}</label>${pieceChip()}<textarea class="textarea" id="b-msg" required maxlength="2000" placeholder="${pieceById(B.piece) ? "Is it still available? Do you ship?" : "Is the blue piece still available? Do you ship?"}"></textarea></div>
+        <div class="field"><label class="label" for="b-msg">Message ${esc(first())}</label>${pieceChip()}${buyerQuick(true)}<textarea class="textarea" id="b-msg" maxlength="2000" placeholder="${pieceById(B.piece) ? "Is it still available? Do you ship?" : "Is the blue piece still available? Do you ship?"}"></textarea>${startPhotoHtml()}</div>
         <div class="oq"><p class="label" style="color:var(--accent)">How should ${esc(first())} reply?</p>
           <div class="field"><label class="label" for="b-phone">Your phone, for a text back</label><input class="input" id="b-phone" type="tel" autocomplete="tel" maxlength="30" placeholder="(305) 555-0100" value="${esc((V.S.me || {}).phone || "")}"></div>
           <div class="field"><label class="label" for="b-email">Or your email</label><input class="input" id="b-email" type="email" autocomplete="email" maxlength="120" placeholder="you@email.com" value="${esc((V.S.me || {}).email || "")}"></div>
@@ -1972,12 +2085,14 @@ async function Buyer(code, artistId) {
         <div class="scroll" id="scroller"><div class="pad">
           ${galleryHtml(false)}
           ${thread()}
+          ${whenCard()}
           ${needContact && s ? `<form class="oq" id="contact"><p class="label" style="color:var(--accent)">Get ${esc(first())}'s reply by text</p><input class="input" id="c-phone" type="tel" autocomplete="tel" placeholder="Your phone" maxlength="30"><input class="input" id="c-email" type="email" autocomplete="email" placeholder="Or your email" maxlength="120"><button class="btn small">Save</button></form>` : ""}
           ${s && B.alerts !== "on" && pushSupported() ? `<button class="btn ghost small" id="b-alerts">Get a notification here when ${esc(first())} replies</button>` : ""}
           ${s ? carryOn() : ""}
           ${s ? `<button class="btn ghost small" id="b-save">Save this conversation (copy your private link)</button>` : ""}
         </div></div>
         ${B.piece ? `<div class="chipwrap">${pieceChip()}</div>` : ""}
+        ${buyerQuick(false)}
         <form class="composer" id="b-compose"><button class="photobtn" type="button" id="b-photo" aria-label="Send a photo">${PHOTO_ICON}</button><textarea class="input" rows="1" id="b-input" placeholder="Message ${esc(first())}" aria-label="Message"></textarea><button class="send" aria-label="Send">${ICON.send}</button></form>
       </section>`;
     }
@@ -1987,13 +2102,18 @@ async function Buyer(code, artistId) {
     const sc = $("#scroller"); if (sc && atBottom) sc.scrollTop = sc.scrollHeight;
     for (const [id, v] of Object.entries(keep)) { const el = document.getElementById(id); if (el && v && !el.value) el.value = v; }
     if (active) { const el = document.getElementById(active); if (el && document.activeElement !== el) el.focus(); }
+    tellReadB();
   }
 
   app.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (e.target.id === "start") {
-      const body = $("#b-msg").value.trim(); if (!body) return;
-      B.outbox.push(takePiece({ id: uid(), body, name: $("#b-name").value, phone: $("#b-phone").value, email: $("#b-email").value }));
+      const body = $("#b-msg").value.trim();
+      if (!body && !startPhoto) { toast("Write a message or add a photo first."); $("#b-msg").focus(); return; }
+      const contact = { name: $("#b-name").value, phone: $("#b-phone").value, email: $("#b-email").value };
+      if (body) B.outbox.push(takePiece({ id: uid(), body, ...contact }));
+      else B.outbox.push(takePiece({ id: uid(), body: "", photoNext: true, ...contact }));
+      if (startPhoto) { B.outbox.push({ id: uid(), body: "", photo: startPhoto }); startPhoto = null; }
       B.buyer = { name: $("#b-name").value, phone: $("#b-phone").value, email: $("#b-email").value };
       Sound.sent(); saveOutbox(); lastHtml = ""; render(); flush();
     } else if (e.target.id === "b-compose") {
@@ -2050,6 +2170,23 @@ async function Buyer(code, artistId) {
       return;
     }
     if (e.target.closest("[data-piece-clear]")) { B.piece = null; render(); return; }
+    const qr = e.target.closest("[data-qr]");
+    if (qr) {
+      const t = qr.dataset.qr;
+      const box = $("#b-msg");
+      if (box) { const v = box.value.trim(); box.value = v ? `${v} ${t}` : t; box.focus(); return; }
+      Sound.sent(); B.outbox.push(takePiece({ id: uid(), body: t })); saveOutbox(); render(); flush(); return;
+    }
+    if (e.target.closest("[data-qr-when]")) { showWhen = !showWhen; render(); if (showWhen) { const sc = $("#scroller"); if (sc) sc.scrollTop = sc.scrollHeight; } return; }
+    if (e.target.closest("[data-qr-wall]")) {
+      const photo = await pickPhoto(); if (!photo) return;
+      const ask = "Would this work on my wall?";
+      const box = $("#b-msg");
+      if (box) { if (!box.value.trim()) box.value = ask; startPhoto = photo; lastHtml = ""; render(); return; }
+      Sound.sent(); B.outbox.push(takePiece({ id: uid(), body: ask, photo })); saveOutbox(); render(); flush(); return;
+    }
+    if (e.target.closest("#b-start-photo")) { const photo = await pickPhoto(); if (!photo) return; startPhoto = photo; lastHtml = ""; render(); return; }
+    if (e.target.closest("#b-start-photo-del")) { startPhoto = null; lastHtml = ""; render(); return; }
     if (e.target.closest("#b-photo")) {
       const photo = await pickPhoto(); if (!photo) return;
       B.outbox.push(takePiece({ id: uid(), body: "", photo })); saveOutbox(); render(); flush(); return;

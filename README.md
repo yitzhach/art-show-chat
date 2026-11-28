@@ -12,6 +12,9 @@ A show chat for art fair exhibitors, show directors and their buyers. Beta 1.0, 
 - **Booth claiming:** booths visitors saved before the artist joined show up for the director, who prints claim cards ("3 visitors saved your work"). The artist scans, joins with the booth filled in, and sees what was saved.
 - **Visitor numbers:** each artist sees saves and asks per piece, visitors who stopped by, busiest hours, an anonymous rank in the show, and the visitors who said yes to hearing from them. The director's Visitors tab shows totals by booth (visits, scans, saves), busiest hours, unclaimed booths and the contacts visitors chose to share with the show, as a CSV. Shows never see sales, prices, chats or buyers; artists can keep their name out of the report, or choose to share their results.
 - **Recorded sales:** artists can record a sale (no payment moves). If the show sets a commission, sales recorded under it are shared with the show with the commission worked out; otherwise only sales the artist chooses to share.
+- **Quick replies:** buyers get one-tap questions (still available, price, shipping, show dates and booth, and "Would it suit my wall?", which sends a photo with the question). Artists get one-tap answers in a buyer chat, including the price of the piece the buyer asked about; a tap puts the words in the box to edit before sending.
+- **Typing and Seen:** typing dots in every chat, and "Seen" under your latest message in DMs, groups ("Seen by Leo", "Seen by everyone") and buyer chats, both ways. The Show chat has no read signs.
+- **Photos both ways:** artists and buyers can send photos in a buyer chat, and a visitor's very first message can be just a photo, say of their wall.
 - **Bad signal:** messages queue on the phone and send by themselves when signal returns. The app opens offline.
 - **Alerts:** web push on Android and desktop, and on iPhone once Show Chat is added to the Home Screen (iOS 16.4+).
 
@@ -40,7 +43,7 @@ npm install
 npm run dev
 ```
 
-Then, with the dev server running, `npm test` runs the push encryption check and the end-to-end API checks, `node test/ui.test.mjs` runs the screen checks, `node test/gallery.test.mjs` checks booth and piece photos, and `node test/visitor.test.mjs` and `node test/visitor-ui.test.mjs` check the visitor app.
+Then, with the dev server running, `npm test` runs the push encryption check and the end-to-end API checks, `node test/ui.test.mjs` runs the screen checks, `node test/gallery.test.mjs` checks booth and piece photos, and `node test/visitor.test.mjs` and `node test/visitor-ui.test.mjs` check the visitor app, and `node test/messenger.test.mjs` checks quick replies, Seen and photos.
 
 ## Using it
 

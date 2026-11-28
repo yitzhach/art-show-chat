@@ -159,6 +159,7 @@ export class ShowRoom extends DurableObject {
         buyer TEXT DEFAULT '', visitor TEXT DEFAULT '', source TEXT DEFAULT '', commission_rate REAL DEFAULT 0, status TEXT DEFAULT 'recorded',
         note TEXT DEFAULT '', created INTEGER, updated INTEGER);
       CREATE INDEX IF NOT EXISTS sales_artist ON sales(artist, created);
+      CREATE TABLE IF NOT EXISTS reads (channel TEXT, who TEXT, seq INTEGER, ts INTEGER, PRIMARY KEY (channel, who));
     `);
     // Columns added after the first release.
     for (const sql of [
@@ -652,6 +653,7 @@ export class ShowRoom extends DurableObject {
       if (path === "/push/unsubscribe" && method === "POST") return this.unsubscribe(p, await readJson(req));
       if (path === "/upload" && method === "POST") return this.upload(p, req);
       if (path === "/react" && method === "POST") return this.react(p, await readJson(req));
+      if (path === "/read" && method === "POST") { const b = await readJson(req); return json({ ok: this.markRead(p, b.ch, b.seq) }); }
 
       if (p.type === "visitor") {
         if (path === "/visitor/me" && method === "GET") return this.visitorMe(p.row, show);
@@ -843,6 +845,7 @@ export class ShowRoom extends DurableObject {
       lastSeq,
       truncated: since > 0 && rows.length >= 600,
       gallery: this.gallery(me.id),
+      reads: this.readsFor(me.id),
       ann: { artists: artists.length, delivered },
     });
   }
@@ -913,7 +916,15 @@ export class ShowRoom extends DurableObject {
     const artist = this.member(body.artist);
     if (!artist) return err("This artist isn't in the show chat any more.", 404);
     const text = clean(body.body, LIMITS.body);
-    if (!text) return err("Write a message first.");
+    // A first message can be just a photo (say, of the wall it would hang on): the photo follows once the chat exists.
+    const photoNext = !text && !!body.photoNext;
+    if (!text && !photoNext) return err("Write a message first.");
+    const startKey = body.id ? "bst:" + clean(body.id, 40) : "";
+    if (photoNext && startKey) {
+      const was = this.kvGet(startKey);
+      const b = was && this.buyer(was);
+      if (b && b.artist_id === artist.id) return json({ token: b.link_key, buyer: this.publicBuyer(b), message: null });
+    }
     // A resend after a dropped connection gets the same conversation back instead of a duplicate.
     const prior = body.id ? this.sql.exec("SELECT channel FROM messages WHERE id = ?", clean(body.id, 40)).toArray()[0] : null;
     if (prior && prior.channel.startsWith("buy:")) {
@@ -936,6 +947,10 @@ export class ShowRoom extends DurableObject {
       id, await sha256(token), clean(body.name, LIMITS.name), clean(body.phone, LIMITS.phone), clean(body.email, LIMITS.email),
       artist.id, now, now, token
     );
+    if (photoNext) {
+      if (startKey) this.kvSet(startKey, id);
+      return json({ token, buyer: this.publicBuyer(this.buyer(id)), message: null });
+    }
     const { msg } = this.insertMessage({ id: body.id, channel: "buy:" + id, sender: id, kind: "text", body: text, meta: this.pieceMeta(artist.id, body) });
     this.notify(msg, show);
     return json({ token, buyer: this.publicBuyer(this.buyer(id)), message: msg });
@@ -951,6 +966,7 @@ export class ShowRoom extends DurableObject {
       artist: artist ? this.publicMember(artist) : null,
       gallery: artist ? this.gallery(artist.id) : null,
       reactions: this.reactionsIn("buy:" + b.id),
+      reads: this.readsIn("buy:" + b.id),
       show: this.showInfo(show),
       messages: rows.map((r) => this.rowToMsg(r)),
       lastSeq: this.maxSeq(),
@@ -998,6 +1014,7 @@ export class ShowRoom extends DurableObject {
       const m = JSON.parse(data);
       if (m.t === "vis") ws.serializeAttachment({ ...(ws.deserializeAttachment() || {}), vis: !!m.v });
       else if (m.t === "typing") this.typing(ws, m);
+      else if (m.t === "read") { const a = ws.deserializeAttachment() || {}; if (a.p) this.markRead({ type: a.p.startsWith("b") ? "buyer" : "member", id: a.p }, m.ch, m.seq); }
     } catch {}
   }
   // "Someone is typing" dots: passed straight to the others in that chat, never stored.
@@ -1347,6 +1364,33 @@ export class ShowRoom extends DurableObject {
     this.groupNote(g.id, `${me.name} left the group.`, show, me.id);
     this.pokeSync([me.id]);
     return json({ ok: true });
+  }
+
+  // ---------- "Seen": how far each person has read a one-to-one, group or buyer chat ----------
+  // Not kept for the Show chat or announcements, where everyone is in it (announcements have their own counts).
+  markRead(p, ch, seq) {
+    ch = typeof ch === "string" ? ch.slice(0, 120) : "";
+    seq = Math.floor(Number(seq));
+    if (!ch || ch === "group" || ch === "ann" || !(seq > 0) || !this.canSee(p, ch)) return false;
+    const top = this.sql.exec("SELECT COALESCE(MAX(seq), 0) AS s FROM messages WHERE channel = ?", ch).one().s;
+    seq = Math.min(seq, top);
+    if (!seq) return false;
+    const had = this.sql.exec("SELECT seq FROM reads WHERE channel = ? AND who = ?", ch, p.id).toArray()[0];
+    if (had && had.seq >= seq) return true;
+    const now = Date.now();
+    this.sql.exec("INSERT INTO reads (channel, who, seq, ts) VALUES (?, ?, ?, ?) ON CONFLICT(channel, who) DO UPDATE SET seq = excluded.seq, ts = excluded.ts", ch, p.id, seq, now);
+    const payload = JSON.stringify({ t: "read", ch, who: p.id, seq, ts: now });
+    const people = new Set(this.participants(ch));
+    people.delete(p.id);
+    for (const ws of this.ctx.getWebSockets()) { const a = ws.deserializeAttachment() || {}; if (people.has(a.p)) try { ws.send(payload); } catch {} }
+    return true;
+  }
+  readsFor(memberId) {
+    return this.sql.exec(`SELECT channel, who, seq, ts FROM reads WHERE who != ?1 AND ${this.visibleWhere()}`, memberId).toArray()
+      .map((r) => ({ ch: r.channel, who: r.who, seq: r.seq, ts: r.ts }));
+  }
+  readsIn(channel) {
+    return this.sql.exec("SELECT channel, who, seq, ts FROM reads WHERE channel = ?", channel).toArray().map((r) => ({ ch: r.channel, who: r.who, seq: r.seq, ts: r.ts }));
   }
 
   // ---------- reactions: one per person per message, everyone in the chat sees them live ----------

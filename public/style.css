@@ -398,3 +398,18 @@ h3 { font-family: var(--font-display); font-size: 20px; margin: 0; }
 .bth span:not(:first-child), .btr span:not(:first-child) { text-align: right; }
 .btr > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 select.input { appearance: auto; }
+/* Quick replies, like Messenger: one row of tappable answers that scrolls sideways */
+.quick { flex: none; display: flex; gap: 8px; overflow-x: auto; padding: 8px 12px 2px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.quick::-webkit-scrollbar { display: none; }
+.composer + .quick, .quick + .composer { border-top: 0; }
+.screen > .quick { border-top: 1px solid var(--line); background: var(--surface); }
+.field .quick { padding: 2px 0 8px; }
+.qr { flex: none; border: 1px solid var(--accent); color: var(--accent); background: var(--surface); border-radius: 18px; padding: 7px 13px; font: inherit; font-size: 14px; line-height: 1.2; white-space: nowrap; cursor: pointer; }
+.qr:active { background: var(--accent-soft); }
+/* "Seen" under your latest message */
+.seen-by { margin: -2px 4px 6px auto; text-align: right; font-size: 11px; color: var(--muted); }
+.whencard p { margin: 4px 0; }
+.startphoto { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.startphoto img { width: 64px; height: 64px; object-fit: cover; border-radius: 10px; flex: none; }
+#b-start-photo { margin-top: 8px; display: inline-flex; align-items: center; gap: 6px; }
+#b-start-photo svg { width: 18px; height: 18px; }
