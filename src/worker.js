@@ -6,7 +6,7 @@ import { mailReady, ownerMailReady, renderMail, sendMail } from "./mail.js";
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const REACTIONS = ["heart", "up", "down", "haha", "bang", "q"];
-const LIMITS = { bio: 300, group: 40, name: 60, booth: 12, medium: 80, body: 2000, phone: 30, email: 120, venue: 120, dates: 80 };
+const LIMITS = { bio: 300, group: 40, name: 60, booth: 12, medium: 80, body: 2000, phone: 30, email: 120, site: 200, venue: 120, dates: 80 };
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -48,6 +48,16 @@ function cleanInstagram(v) {
 function clean(v, max) {
   if (v == null) return "";
   return String(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim().slice(0, max);
+}
+// An artist's own website, where their "see it on your wall" tool lives. Only a plain https address is kept.
+function cleanSite(v) {
+  let s = clean(v, LIMITS.site);
+  if (!s) return "";
+  if (!/^https?:\/\//i.test(s)) s = "https://" + s;
+  let u;
+  try { u = new URL(s); } catch { return null; }
+  if (u.protocol !== "https:" || u.username || u.password || u.port || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(u.hostname)) return null;
+  return (u.origin + u.pathname).replace(/\/+$/, "");
 }
 async function readJson(req) {
   try { return await req.json(); } catch { return {}; }
@@ -172,6 +182,7 @@ export class ShowRoom extends DurableObject {
       "ALTER TABLE members ADD COLUMN private_stats INTEGER DEFAULT 0",
       "ALTER TABLE members ADD COLUMN share_stats INTEGER DEFAULT 0",
       "ALTER TABLE members ADD COLUMN share_sales INTEGER DEFAULT 0",
+      "ALTER TABLE members ADD COLUMN site TEXT DEFAULT ''",
     ]) { try { this.sql.exec(sql); } catch {} }
     try {
       ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
@@ -213,9 +224,9 @@ export class ShowRoom extends DurableObject {
   publicMember(m, viewer) {
     const priv = !!m.private;
     if (priv && viewer && viewer.id !== m.id && viewer.role !== "director") {
-      return { id: m.id, name: m.name, photo: m.photo || "", role: m.role, private: true, booth: "", medium: "", instagram: "", phone: "", email: "", bio: "", active: 0 };
+      return { id: m.id, name: m.name, photo: m.photo || "", role: m.role, private: true, booth: "", medium: "", instagram: "", phone: "", email: "", bio: "", site: "", active: 0 };
     }
-    return { id: m.id, name: m.name, booth: m.booth || "", medium: m.medium || "", instagram: m.instagram || "", phone: m.phone || "", email: m.email || "", photo: m.photo || "", bio: m.bio || "", private: priv, role: m.role, active: m.last_active || 0, privateStats: !!m.private_stats, shareStats: !!m.share_stats, shareSales: !!m.share_sales };
+    return { id: m.id, name: m.name, booth: m.booth || "", medium: m.medium || "", instagram: m.instagram || "", phone: m.phone || "", email: m.email || "", photo: m.photo || "", bio: m.bio || "", site: m.site || "", private: priv, role: m.role, active: m.last_active || 0, privateStats: !!m.private_stats, shareStats: !!m.share_stats, shareSales: !!m.share_sales };
   }
   publicBuyer(b, withKey = false) {
     const out = { id: b.id, name: b.name || "", phone: b.phone || "", email: b.email || "", moved: b.moved || "", created: b.created, active: b.last_active || 0 };
@@ -790,6 +801,8 @@ export class ShowRoom extends DurableObject {
     const email = body.email !== undefined ? clean(body.email, LIMITS.email) : me.email;
     const bio = body.bio !== undefined ? clean(body.bio, LIMITS.bio) : me.bio || "";
     const priv = body.private !== undefined ? (body.private ? 1 : 0) : me.private || 0;
+    const site = body.site !== undefined ? cleanSite(body.site) : me.site || "";
+    if (site === null) return err("That website address doesn't look right. Try something like yoursite.com.");
     let photo = me.photo || "";
     if (body.photo !== undefined) {
       const id = String(body.photo || "");
@@ -798,8 +811,8 @@ export class ShowRoom extends DurableObject {
       else return err("That photo couldn't be used.");
     }
     const flag = (k, cur) => (body[k] !== undefined ? (body[k] ? 1 : 0) : cur || 0);
-    this.sql.exec("UPDATE members SET name = ?, booth = ?, medium = ?, instagram = ?, phone = ?, email = ?, bio = ?, photo = ?, private = ?, private_stats = ?, share_stats = ?, share_sales = ? WHERE id = ?",
-      name, booth, medium, instagram, phone, email, bio, photo, priv, flag("privateStats", me.private_stats), flag("shareStats", me.share_stats), flag("shareSales", me.share_sales), me.id);
+    this.sql.exec("UPDATE members SET name = ?, booth = ?, medium = ?, instagram = ?, phone = ?, email = ?, bio = ?, site = ?, photo = ?, private = ?, private_stats = ?, share_stats = ?, share_sales = ? WHERE id = ?",
+      name, booth, medium, instagram, phone, email, bio, site, photo, priv, flag("privateStats", me.private_stats), flag("shareStats", me.share_stats), flag("shareSales", me.share_sales), me.id);
     // Everyone's member list refreshes, so a new name, photo or privacy setting shows right away.
     for (const ws of this.ctx.getWebSockets()) { const a = ws.deserializeAttachment() || {}; if (a.p && a.p.startsWith("m") && a.p !== me.id) try { ws.send(JSON.stringify({ t: "sync" })); } catch {} }
     return json({ me: this.publicMember(this.member(me.id)) });
@@ -1446,7 +1459,7 @@ export class ShowRoom extends DurableObject {
     if (!/^[A-Za-z0-9]{16,40}$/.test(id)) return err("Not found", 404);
     const row = this.sql.exec("SELECT type, data FROM images WHERE id = ?", id).toArray()[0];
     if (!row) return err("Not found", 404);
-    return new Response(row.data, { headers: { "content-type": row.type, "cache-control": "public, max-age=31536000, immutable" } });
+    return new Response(row.data, { headers: { "content-type": row.type, "cache-control": "public, max-age=31536000, immutable", "access-control-allow-origin": "*" } });
   }
 
   // A buyer chose to carry on by text, email or Instagram. The artist sees a note in the chat.

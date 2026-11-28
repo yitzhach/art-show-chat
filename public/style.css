@@ -413,3 +413,5 @@ select.input { appearance: auto; }
 .startphoto img { width: 64px; height: 64px; object-fit: cover; border-radius: 10px; flex: none; }
 #b-start-photo { margin-top: 8px; display: inline-flex; align-items: center; gap: 6px; }
 #b-start-photo svg { width: 18px; height: 18px; }
+
+.wallbtn{display:inline-flex;margin-top:6px;text-decoration:none}

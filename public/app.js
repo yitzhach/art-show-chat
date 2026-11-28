@@ -940,7 +940,7 @@ function ChatApp(code, sess) {
     return `<div class="msg ${mine ? "me" : ""} ${cont ? "cont" : ""}" data-seq="${m.seq}">
       ${showFrom ? (cont ? `<span class="av sm" style="visibility:hidden"></span>` : avBtn(sender || { id: m.from, name }, "sm")) : ""}
       <div class="body rxz">${showFrom ? `<p class="from"><b>${esc(name)}</b>${boothTag(sender)}<span class="time">${fmtTime(m.ts)}</span></p>` : ""}
-      ${pieceCard(code, m)}${m.meta && m.meta.img ? photoHtml(imgUrl(code, m.meta.img)) : ""}${m.body ? `<div class="bubble">${pieceInline(m)}${linkify(m.body)}</div>` : ""}${rx(m)}
+      ${pieceCard(code, m)}${m.meta && m.meta.img ? photoHtml(imgUrl(code, m.meta.img)) + wallBtn(m, mine) : ""}${m.body ? `<div class="bubble">${pieceInline(m)}${linkify(m.body)}</div>` : ""}${rx(m)}
       ${!showFrom ? `<span class="state">${fmtTime(m.ts)}</span>` : ""}</div></div>`;
   }
   function pendingHtml(o) {
@@ -1122,6 +1122,13 @@ function ChatApp(code, sess) {
         ${me ? `<button class="btn ghost" data-go="me">Edit your profile</button>` : `<button class="btn" data-go="dm:${esc(m.id)}">Message ${esc(m.name.split(/\s+/)[0])}</button>`}
       </div></div></section>`;
   }
+  // A buyer's room photo can open on the artist's own site, where "See it on your wall" offers it.
+  function wallBtn(m, mine) {
+    if (mine || !S.me.site || !String(m.ch || "").startsWith("buy:") || !m.from.startsWith("b")) return "";
+    const href = `${S.me.site}/works?room=${encodeURIComponent(imgUrl(code, m.meta.img))}`;
+    return `<a class="btn small ghost wallbtn" href="${esc(href)}" target="_blank" rel="noopener">Try my work on this wall</a>`;
+  }
+
   function vBuyers() {
     if (S.me.role === "artist" && (!S.ins || Date.now() - (S.insAt || 0) > 60000)) setTimeout(loadIns, 0);
     const rows = S.buyers.map((b) => {
@@ -1227,6 +1234,7 @@ function ChatApp(code, sess) {
           <div class="row2"><div class="field"><label class="label" for="me-booth">Booth</label><input class="input" id="me-booth" data-draft="me:booth" value="${esc(me.booth || "")}" maxlength="12"></div>
           <div class="field"><label class="label" for="me-ig">Instagram</label><input class="input" id="me-ig" data-draft="me:ig" value="${esc(me.instagram ? "@" + me.instagram : "")}" maxlength="60" autocapitalize="none" placeholder="@yourname"></div></div>
           <div class="field"><label class="label" for="me-medium">What you make</label><input class="input" id="me-medium" data-draft="me:medium" value="${esc(me.medium || "")}" maxlength="80"></div>
+          <div class="field"><label class="label" for="me-site">Your website</label><input class="input" id="me-site" data-draft="me:site" value="${esc(me.site || "")}" maxlength="200" autocapitalize="none" inputmode="url" placeholder="yoursite.com"><p class="small">If it has a see-it-on-your-wall tool, a buyer's room photo gets a button that opens it there.</p></div>
           <div class="field"><label class="label" for="me-bio">About you</label><textarea class="textarea" id="me-bio" data-draft="me:bio" maxlength="300" placeholder="A line or two about your work">${esc(me.bio || "")}</textarea></div>
           <label class="check"><input type="checkbox" id="me-private" ${me.private ? "checked" : ""}> Keep my profile private</label>
           <p class="small" style="margin-top:-4px">Other artists then see only your name and photo when they tap it. The show director still sees your full profile, and your QR page for buyers stays the same.</p>
@@ -1695,7 +1703,7 @@ function ChatApp(code, sess) {
       return;
     }
     if (f.id === "me-form") {
-      const body = { name: $("#me-name").value, booth: $("#me-booth").value, medium: $("#me-medium").value, instagram: $("#me-ig").value, bio: $("#me-bio").value, private: $("#me-private").checked };
+      const body = { name: $("#me-name").value, booth: $("#me-booth").value, medium: $("#me-medium").value, instagram: $("#me-ig").value, site: $("#me-site").value, bio: $("#me-bio").value, private: $("#me-private").checked };
       if ($("#me-phone")) { body.phone = $("#me-phone").value; body.email = $("#me-email").value; }
       return saveMe(body, "Saved");
     }
