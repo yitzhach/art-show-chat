@@ -6,7 +6,7 @@ import { mailReady, ownerMailReady, renderMail, sendMail } from "./mail.js";
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const REACTIONS = ["heart", "up", "down", "haha", "bang", "q"];
-const LIMITS = { bio: 300, group: 40, name: 60, booth: 12, medium: 80, body: 2000, phone: 30, email: 120, venue: 120, dates: 80 };
+const LIMITS = { comment: 500, bio: 300, group: 40, name: 60, booth: 12, medium: 80, body: 2000, phone: 30, email: 120, venue: 120, dates: 80 };
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -101,17 +101,22 @@ function manifest(url) {
   const name = clean(url.searchParams.get("name"), 40) || "Show Chat";
   return new Response(
     JSON.stringify({
+      id: "/",
       name,
       short_name: "Show Chat",
+      description: "Messages, group chats, artwork and show news for art fair artists, buyers and visitors.",
       start_url: start,
       scope: "/",
       display: "standalone",
+      display_override: ["standalone", "minimal-ui"],
+      orientation: "portrait",
       background_color: "#0d6b63",
       theme_color: "#0d6b63",
+      categories: ["social", "lifestyle", "shopping"],
       icons: [
-        { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
-        { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
-        { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+        { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+        { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+        { src: "/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
       ],
     }),
     { headers: { "content-type": "application/manifest+json", "cache-control": "no-store" } }
@@ -159,6 +164,9 @@ export class ShowRoom extends DurableObject {
         buyer TEXT DEFAULT '', visitor TEXT DEFAULT '', source TEXT DEFAULT '', commission_rate REAL DEFAULT 0, status TEXT DEFAULT 'recorded',
         note TEXT DEFAULT '', created INTEGER, updated INTEGER);
       CREATE INDEX IF NOT EXISTS sales_artist ON sales(artist, created);
+      CREATE TABLE IF NOT EXISTS comments (
+        id TEXT PRIMARY KEY, artist TEXT, piece TEXT, author TEXT, name TEXT DEFAULT '', body TEXT, ts INTEGER, removed INTEGER DEFAULT 0);
+      CREATE INDEX IF NOT EXISTS comments_piece ON comments(artist, piece, ts);
     `);
     // Columns added after the first release.
     for (const sql of [
@@ -279,7 +287,9 @@ export class ShowRoom extends DurableObject {
     const booths = [...this.artistsByBooth().entries()]
       .map(([n, m]) => ({ id: m.id, name: m.name, booth: m.booth, n, medium: m.medium || "", cover: this.coverOf(m.id) }))
       .sort((a, b) => a.n.localeCompare(b.n, "en", { numeric: true }));
-    return json({ show: this.showInfo(show), booths });
+    const news = this.sql.exec("SELECT * FROM messages WHERE channel = 'ann' ORDER BY seq DESC LIMIT 40").toArray().map((r) => this.rowToMsg(r))
+      .filter((m) => m.meta && m.meta.visitors).slice(0, 10).map((m) => ({ seq: m.seq, body: m.body, ts: m.ts, urgent: !!m.meta.urgent }));
+    return json({ show: this.showInfo(show), booths, news });
   }
   visitBooth(raw) {
     const n = normBooth(raw);
@@ -643,6 +653,8 @@ export class ShowRoom extends DurableObject {
       if (path === "/visit/claim") return this.visitClaim(url.searchParams.get("b"));
       if (path === "/visitor/start" && method === "POST") return this.visitorStart(await readJson(req));
       if (path.startsWith("/img/")) return this.image(path.slice(5));
+      if (path === "/feed") return this.feed(show);
+      if (path === "/comments") return this.commentsFor(url.searchParams.get("artist"), url.searchParams.get("piece"));
 
       const p = await this.principal(req, url);
       if (!p) return err("This sign-in isn't valid any more. Ask the show director for a new link.", 401);
@@ -652,6 +664,8 @@ export class ShowRoom extends DurableObject {
       if (path === "/push/unsubscribe" && method === "POST") return this.unsubscribe(p, await readJson(req));
       if (path === "/upload" && method === "POST") return this.upload(p, req);
       if (path === "/react" && method === "POST") return this.react(p, await readJson(req));
+      if (path === "/comment" && method === "POST") return this.comment(p, await readJson(req), show);
+      if (path === "/comment/delete" && method === "POST") return this.commentDelete(p, await readJson(req));
 
       if (p.type === "visitor") {
         if (path === "/visitor/me" && method === "GET") return this.visitorMe(p.row, show);
@@ -843,6 +857,7 @@ export class ShowRoom extends DurableObject {
       lastSeq,
       truncated: since > 0 && rows.length >= 600,
       gallery: this.gallery(me.id),
+      comments: me.role === "artist" ? this.commentsOnMine(me.id) : [],
       ann: { artists: artists.length, delivered },
     });
   }
@@ -865,7 +880,7 @@ export class ShowRoom extends DurableObject {
       if (me.role !== "director") return err("Only the show director can post announcements.", 403);
       if (!text) return err("Write the announcement first.");
       kind = "ann";
-      meta = { ...(meta || {}), urgent: !!(body.meta && body.meta.urgent) };
+      meta = { ...(meta || {}), urgent: !!(body.meta && body.meta.urgent), visitors: !!(body.meta && body.meta.visitors) };
     } else if (channel === "group") {
       if (show.artistsPost === false && me.role !== "director") return err("Only the show director posts in the Show chat.", 403);
       if (body.kind === "ref") {
@@ -1047,6 +1062,8 @@ export class ShowRoom extends DurableObject {
       try { ws.send(payload); if (att.vis) visible.add(att.p); } catch {}
     }
     const pushTo = recipients.filter((id) => !visible.has(id));
+    // An announcement the director also sent to visitors reaches every visitor who turned on show news.
+    if (msg.ch === "ann" && msg.meta && msg.meta.visitors) pushTo.push(...this.sql.exec("SELECT DISTINCT principal FROM subs WHERE principal LIKE 'v%'").toArray().map((r) => r.principal));
     if (pushTo.length) this.ctx.waitUntil(this.push(msg, pushTo, show));
     if (mailReady(this.env)) this.ctx.waitUntil(this.mailFor(msg, show, visible).catch((e) => console.warn("mail", String(e))));
     if (ownerMailReady(this.env)) this.ctx.waitUntil(this.mailOwner(msg, show).catch((e) => console.warn("owner mail", String(e))));
@@ -1219,6 +1236,7 @@ export class ShowRoom extends DurableObject {
     if (!msg.body && msg.meta && msg.meta.img) msg = { ...msg, body: "Sent a photo" };
     if (msg.kind === "move") return { title: `${senderName} moved to ${msg.meta.to === "text" ? "text" : msg.meta.to}`, body: snip(msg.body), url: base + "#" + msg.ch, tag: "buy-" + msg.ch.slice(4), urgent: true };
     if (msg.ch === "ann") {
+      if (to.startsWith("v")) return { title: show.name, body: snip(msg.body), url: `/v/${this.code}#news`, tag: "ann-" + msg.seq, urgent: !!(msg.meta && msg.meta.urgent) };
       return { title: (msg.meta && msg.meta.urgent ? "Urgent: " : "Announcement: ") + show.name, body: snip(msg.body), url: base + "#group", tag: "ann-" + msg.seq, urgent: !!(msg.meta && msg.meta.urgent) };
     }
     if (msg.kind === "ref") {
@@ -1247,12 +1265,16 @@ export class ShowRoom extends DurableObject {
   }
 
   async push(msg, ids, show) {
+    return this.pushTo(ids, (id) => this.pushContent(msg, id, show));
+  }
+  // contentFor(id) gives the alert for one person, or null to skip them.
+  async pushTo(ids, contentFor) {
     let vapid;
     try { vapid = await this.vapid(); } catch (e) { console.error("vapid", e); return; }
     const subject = this.origin.startsWith("https://") ? this.origin : "mailto:alerts@example.com";
     const jobs = [];
     for (const id of ids) {
-      const content = this.pushContent(msg, id, show);
+      const content = contentFor(id);
       if (!content) continue;
       const subs = this.sql.exec("SELECT endpoint, data FROM subs WHERE principal = ?", id).toArray();
       for (const s of subs) {
@@ -1383,6 +1405,90 @@ export class ShowRoom extends DurableObject {
   }
   reactionsIn(channel) {
     return this.sql.exec("SELECT seq, who, emoji FROM reactions WHERE channel = ? AND emoji != ''", channel).toArray().map((r) => ({ seq: r.seq, who: r.who, e: r.emoji }));
+  }
+
+  // ---------- the show's gallery feed and comments on pieces (Instagram style, public like the QR page) ----------
+  publicComment(c, artistRow) {
+    const kind = c.author === c.artist ? "artist" : c.author.startsWith("m") ? ((this.member(c.author) || {}).role === "director" ? "show" : "exhibitor") : "visitor";
+    return { id: c.id, artist: c.artist, piece: c.piece, by: c.author, name: c.name || (kind === "artist" && artistRow ? artistRow.name : "Visitor"), kind, body: c.body, ts: c.ts };
+  }
+  commentRows(artist, piece, limit = 300) {
+    return this.sql.exec("SELECT * FROM comments WHERE artist = ? AND piece = ? AND removed = 0 ORDER BY ts DESC LIMIT ?", artist, piece, limit).toArray().reverse();
+  }
+  feed(show) {
+    const counts = new Map(this.sql.exec("SELECT artist, piece, COUNT(*) AS n FROM comments WHERE removed = 0 GROUP BY artist, piece").toArray().map((r) => [r.artist + "/" + r.piece, r.n]));
+    const artists = {}, posts = [];
+    for (const m of this.sql.exec("SELECT * FROM members WHERE removed = 0 AND role = 'artist'").toArray()) {
+      const g = this.gallery(m.id);
+      if (!g.pieces.length) continue;
+      const pm = this.publicMember(m);
+      artists[m.id] = { id: pm.id, name: pm.name, booth: pm.booth, medium: pm.medium, photo: pm.photo, instagram: pm.instagram, bio: pm.bio };
+      g.pieces.forEach((pc, i) => {
+        const n = counts.get(m.id + "/" + pc.id) || 0;
+        posts.push({ artist: m.id, piece: pc, comments: n, recent: n ? this.commentRows(m.id, pc.id, 2).map((c) => this.publicComment(c, m)) : [], order: g.updated * 100 + i });
+      });
+    }
+    posts.sort((a, b) => b.order - a.order);
+    return json({ show: this.showInfo(show), artists, posts: posts.slice(0, 300).map(({ order, ...p }) => p) });
+  }
+  commentsFor(artist, piece) {
+    const a = this.member(artist);
+    const pc = a ? this.galleryPiece(a.id, piece) : null;
+    if (!pc) return err("That piece isn't listed any more.", 404);
+    return json({ piece: pc, comments: this.commentRows(a.id, pc.id).map((c) => this.publicComment(c, a)) });
+  }
+  // Comments on an artist's own pieces, newest first, for their app.
+  commentsOnMine(memberId) {
+    const a = this.member(memberId);
+    return this.sql.exec("SELECT * FROM comments WHERE artist = ? AND removed = 0 ORDER BY ts DESC LIMIT 100", memberId).toArray().map((c) => this.publicComment(c, a));
+  }
+  async comment(p, body, show) {
+    const a = this.member(body.artist);
+    const pc = a ? this.galleryPiece(a.id, body.piece) : null;
+    if (!pc) return err("That piece isn't listed any more.", 404);
+    const text = clean(body.body, LIMITS.comment);
+    if (!text) return err("Write a comment first.");
+    if (this.floodCheck("c:" + p.id)) return err("You're commenting very fast. Try again in a moment.", 429);
+    const id = clean(body.id, 40) || crypto.randomUUID();
+    const prior = this.sql.exec("SELECT * FROM comments WHERE id = ?", id).toArray()[0];
+    if (prior) return prior.author === p.id ? json({ comment: this.publicComment(prior, a) }) : err("Try that again.", 409);
+    let name = "";
+    if (p.type === "member") name = p.row.name;
+    else if (p.type === "buyer") name = p.row.name || "";
+    else {
+      name = clean(body.name, LIMITS.name) || p.row.name || "";
+      if (name && name !== p.row.name) this.sql.exec("UPDATE visitors SET name = ? WHERE id = ?", name, p.id);
+    }
+    if (!name) return err("Add your name so the artist knows who's commenting.");
+    const total = this.sql.exec("SELECT COUNT(*) AS n FROM comments").one().n;
+    if (total > 50000) return err("This show can't take more comments.", 403);
+    const now = Date.now();
+    this.sql.exec("INSERT INTO comments (id, artist, piece, author, name, body, ts) VALUES (?, ?, ?, ?, ?, ?, ?)", id, a.id, pc.id, p.id, name, text, now);
+    const c = this.publicComment(this.sql.exec("SELECT * FROM comments WHERE id = ?", id).one(), a);
+    const payload = JSON.stringify({ t: "comment", c });
+    for (const ws of this.ctx.getWebSockets()) try { ws.send(payload); } catch {}
+    // The artist hears about every comment on their work; when the artist answers, everyone who commented on that piece hears back.
+    const title = pc.title || "your piece";
+    const snip = (s) => (s.length > 140 ? s.slice(0, 137) + "…" : s);
+    const visible = new Set();
+    for (const ws of this.ctx.getWebSockets()) { const att = ws.deserializeAttachment() || {}; if (att.vis) visible.add(att.p); }
+    if (p.id !== a.id) {
+      if (!visible.has(a.id)) this.ctx.waitUntil(this.pushTo([a.id], () => ({ title: `${name} commented on ${title}`, body: snip(text), url: `/s/${this.code}#post:${a.id}.${pc.id}`, tag: "c-" + pc.id })));
+    } else {
+      const others = this.sql.exec("SELECT DISTINCT author FROM comments WHERE artist = ? AND piece = ? AND author != ? AND removed = 0", a.id, pc.id, a.id).toArray().map((r) => r.author).filter((id) => !visible.has(id));
+      if (others.length) this.ctx.waitUntil(this.pushTo(others, (to) => ({ title: `${a.name} replied about ${pc.title || "their piece"}`, body: snip(text), url: to.startsWith("m") ? `/s/${this.code}#post:${a.id}.${pc.id}` : `/v/${this.code}#p=${a.id}.${pc.id}`, tag: "c-" + pc.id })));
+    }
+    return json({ comment: c });
+  }
+  commentDelete(p, body) {
+    const row = this.sql.exec("SELECT * FROM comments WHERE id = ? AND removed = 0", clean(body.id, 40)).toArray()[0];
+    if (!row) return json({ ok: true });
+    const mod = p.type === "member" && (p.id === row.artist || p.row.role === "director");
+    if (row.author !== p.id && !mod) return err("You can only remove your own comments.", 403);
+    this.sql.exec("UPDATE comments SET removed = 1 WHERE id = ?", row.id);
+    const payload = JSON.stringify({ t: "comment", removed: row.id, artist: row.artist, piece: row.piece });
+    for (const ws of this.ctx.getWebSockets()) try { ws.send(payload); } catch {}
+    return json({ ok: true });
   }
 
   // ---------- photos ----------

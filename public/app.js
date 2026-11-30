@@ -102,7 +102,203 @@ const ICON = {
   info: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.8v.01"/></svg>`,
   megaphone: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h3l7 4V6L7 10H4z"/><path d="M17.5 9.5a3.5 3.5 0 0 1 0 5"/></svg>`,
   qr: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M20 20h-3M14 20v.01"/></svg>`,
+  // Tab bar and gallery icons, drawn on the same 24px grid as iOS SF Symbols.
+  tShow: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10.5v3a1 1 0 0 0 1 1H7l7.5 4.5V5L7 9.5H4.5a1 1 0 0 0-1 1z"/><path d="M18 9a4 4 0 0 1 0 6M20.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>`,
+  tDms: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4C7 4 3 7.4 3 11.6c0 2.3 1.2 4.3 3.1 5.7L5.5 21l4-2.1c.8.2 1.6.3 2.5.3 5 0 9-3.4 9-7.6S17 4 12 4z"/></svg>`,
+  tGroups: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3.3"/><path d="M3 19.5c.7-3.3 3.1-5.2 6-5.2s5.3 1.9 6 5.2"/><path d="M15.5 5.6a3.3 3.3 0 0 1 0 6.1M17.6 14.6c1.8.7 3 2.3 3.4 4.9"/></svg>`,
+  tFeed: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="9" cy="9" r="1.8"/><path d="M20.5 15.5l-4.8-4.8L6 20.4"/></svg>`,
+  tBuyers: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.5h16l-1.3 11.1a2 2 0 0 1-2 1.9H7.3a2 2 0 0 1-2-1.9z"/><path d="M8.5 10V6.5a3.5 3.5 0 0 1 7 0V10"/></svg>`,
+  tVisitors: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>`,
+  tSaved: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 20.5s-7.5-4.6-9.3-9.4C1.4 7.6 3.6 4 7.2 4c2 0 3.6 1.1 4.8 2.8C13.2 5.1 14.8 4 16.8 4c3.6 0 5.8 3.6 4.5 7.1-1.8 4.8-9.3 9.4-9.3 9.4z"/></svg>`,
+  tHome: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10.5L12 4l8.5 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-4v-6h-6v6H5A1.5 1.5 0 0 1 3.5 19z"/></svg>`,
+  comment: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 11.6c0 4.2-3.8 7.6-8.5 7.6-1 0-1.9-.1-2.8-.4L4 20.5l1.3-3.9C4.1 15.2 3.5 13.5 3.5 11.6 3.5 7.4 7.3 4 12 4s8.5 3.4 8.5 7.6z"/></svg>`,
+  plane: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3.5L10.5 13.9M21 3.5l-6.6 17-3.9-6.6-6.6-3.9z"/></svg>`,
+  bell: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10.2 20a2 2 0 0 0 3.6 0"/></svg>`,
+  iosShare: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M8.5 10H6.5a1.5 1.5 0 0 0-1.5 1.5v8A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5h-2"/></svg>`,
+  addHome: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8M8 12h8"/></svg>`,
+  dots: `<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>`,
+  kebab: `<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>`,
 };
+const TAB_ICON = { group: ICON.tShow, dms: ICON.tDms, groups: ICON.tGroups, feed: ICON.tFeed, buyers: ICON.tBuyers, visitors: ICON.tVisitors, home: ICON.tHome, saved: ICON.tSaved };
+// The iOS-style tab bar along the bottom. items: [view, label, badge]; data-attr is how each app listens for taps.
+function tabBar(items, cur, attr = "data-tab") {
+  return `<nav class="tabbar" role="tablist">${items.map(([v, label, n]) => `<button type="button" role="tab" ${attr}="${v}" aria-selected="${cur === v}" aria-label="${label}${n ? `, ${n} unread` : ""}"><span class="ti" aria-hidden="true">${TAB_ICON[v] || ""}${n ? `<span class="badge tbadge">${n > 99 ? "99+" : n}</span>` : ""}</span><span class="tl">${label}</span></button>`).join("")}</nav>`;
+}
+function ago(ts) {
+  const s = Math.max(0, (Date.now() - ts) / 1000);
+  if (s < 60) return "now";
+  if (s < 3600) return Math.floor(s / 60) + "m";
+  if (s < 86400) return Math.floor(s / 3600) + "h";
+  if (s < 604800) return Math.floor(s / 86400) + "d";
+  return new Date(ts).toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
+// ---------- bottom sheets (the iOS card that slides up) ----------
+let SHEET = null;
+function openSheet(html, { onClose, cls = "", label = "" } = {}) {
+  closeSheet(true);
+  const wrap = document.createElement("div");
+  wrap.className = "sheet-wrap";
+  wrap.innerHTML = `<div class="sheet-bg" data-sheet-close></div><div class="sheet ${cls}" role="dialog" aria-modal="true" ${label ? `aria-label="${esc(label)}"` : ""}><div class="grab" aria-hidden="true"></div><button type="button" class="sheet-x" data-sheet-close aria-label="Close">✕</button>${html}</div>`;
+  document.body.appendChild(wrap);
+  document.documentElement.classList.add("sheet-open");
+  SHEET = { el: wrap, onClose };
+  requestAnimationFrame(() => requestAnimationFrame(() => wrap.classList.add("open")));
+  wrap.addEventListener("click", (e) => { if (e.target.closest("[data-sheet-close]")) closeSheet(); });
+  // Drag the sheet down to close it, like iOS.
+  const sh = wrap.querySelector(".sheet");
+  let y0 = null, dy = 0;
+  sh.addEventListener("touchstart", (e) => { if (sh.scrollTop <= 0 && e.touches.length === 1) { y0 = e.touches[0].clientY; dy = 0; } }, { passive: true });
+  sh.addEventListener("touchmove", (e) => { if (y0 == null) return; dy = e.touches[0].clientY - y0; if (dy > 0) sh.style.transform = `translateY(${dy}px)`; }, { passive: true });
+  sh.addEventListener("touchend", () => { if (y0 == null) return; y0 = null; sh.style.transform = ""; if (dy > 110) closeSheet(); });
+  return wrap;
+}
+function closeSheet(quiet) {
+  if (!SHEET) return;
+  const s = SHEET; SHEET = null;
+  s.el.classList.remove("open");
+  document.documentElement.classList.remove("sheet-open");
+  setTimeout(() => s.el.remove(), 320);
+  if (s.onClose) s.onClose();
+}
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
+
+// ---------- Add to Home Screen ----------
+// Android and desktop Chrome offer a real install prompt; iPhone needs Share, then Add to Home Screen.
+let deferredInstall = null;
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstall = e; document.documentElement.classList.add("can-install"); });
+addEventListener("appinstalled", () => { deferredInstall = null; store.set("asc.installed", Date.now()); toast("Show Chat is on your Home Screen"); });
+const isAndroid = () => /Android/i.test(navigator.userAgent);
+const iosBrowser = () => (/CriOS/.test(navigator.userAgent) ? "chrome" : /FxiOS/.test(navigator.userAgent) ? "firefox" : /EdgiOS/.test(navigator.userAgent) ? "edge" : "safari");
+const iosVersion = () => { const m = navigator.userAgent.match(/OS (\d+)_(\d+)/); return m ? Number(m[1]) + Number(m[2]) / 100 : 0; };
+// Where the Share button is, in words a first-time iPhone user can follow.
+function shareWhere() {
+  const b = iosBrowser();
+  if (b === "chrome" || b === "edge") return "next to the address bar at the top";
+  if (b === "firefox") return "in the menu (three lines) at the bottom";
+  return /iPad/.test(navigator.userAgent) ? "at the top of Safari" : "at the bottom of Safari";
+}
+// keyUrl: an address that carries this phone's sign-in, because an iPhone Home Screen app starts signed out otherwise.
+function installSheet({ keyUrl = "", why = "" } = {}) {
+  const before = location.pathname + location.search + location.hash;
+  if (keyUrl && isIOS()) { history.replaceState(null, "", keyUrl); window.__keepKey = true; }
+  const restore = () => { window.__keepKey = false; if (keyUrl && isIOS() && !isStandalone()) history.replaceState(null, "", before); };
+  const head = `<div class="sheet-hero"><img src="/apple-touch-icon.png" alt="" class="appicon"><h3>Get Show Chat on your Home Screen</h3><p class="hint">${esc(why || "It opens full screen like an app, stays signed in, and can buzz your phone when a message comes in.")}</p></div>`;
+  let body;
+  if (isStandalone()) body = `<p class="hint center">You're already using the Home Screen app.</p>`;
+  else if (isIOS()) {
+    const old = iosVersion() && iosVersion() < 16.4;
+    body = `<ol class="steps">
+      <li><span class="stepn">1</span><span>Tap the Share button <span class="glyph">${ICON.iosShare}</span> ${esc(shareWhere())}.</span></li>
+      <li><span class="stepn">2</span><span>Scroll down and tap <b>Add to Home Screen</b> <span class="glyph">${ICON.addHome}</span></span></li>
+      <li><span class="stepn">3</span><span>Tap <b>Add</b>. Then open Show Chat from your Home Screen.</span></li></ol>
+      ${old ? `<p class="small center">Your iPhone needs iOS 16.4 or newer for message alerts. You can update in Settings › General › Software Update.</p>` : ""}
+      ${iosBrowser() === "safari" && !/iPad/.test(navigator.userAgent) ? `<div class="pointer" aria-hidden="true">${ICON.iosShare}<span>Share is down here</span></div>` : ""}`;
+  } else if (deferredInstall) body = `<button class="btn" data-install-now>Install Show Chat</button><p class="small center">Free. No app store. Takes a second.</p>`;
+  else if (isAndroid()) body = `<ol class="steps"><li><span class="stepn">1</span><span>Tap the menu <span class="glyph">${ICON.kebab}</span> at the top right of your browser.</span></li><li><span class="stepn">2</span><span>Tap <b>Install app</b> or <b>Add to Home screen</b>.</span></li></ol>`;
+  else body = `<p class="hint center">On a computer, use your browser's install button in the address bar, or open this page on your phone.</p>`;
+  const w = openSheet(head + body + `<button class="btn plain" data-sheet-close>Not now</button>`, { onClose: restore, label: "Add to Home Screen" });
+  const b = w.querySelector("[data-install-now]");
+  if (b) b.onclick = async () => {
+    const ev = deferredInstall; if (!ev) return closeSheet();
+    ev.prompt();
+    try { const c = await ev.userChoice; if (c && c.outcome === "accepted") { deferredInstall = null; closeSheet(); } } catch {}
+  };
+}
+// The friendly "turn on notifications" card. enable() asks the phone and returns ensurePush's result.
+function alertsSheet({ title = "Never miss a message", text = "", preview = null, enable, keyUrl = "" }) {
+  if (!pushSupported() && isIOS() && !isStandalone()) return installSheet({ keyUrl, why: "On iPhone, notifications work once Show Chat is on your Home Screen. It takes three taps." });
+  const pv = preview ? `<div class="notif-preview" aria-hidden="true"><img src="/icon-192.png" alt=""><div class="grow"><div class="np-top"><b>${esc(preview.title)}</b><span>now</span></div><div class="np-body">${esc(preview.body)}</div></div></div>` : "";
+  const denied = pushSupported() && Notification.permission === "denied";
+  const help = denied ? (isIOS() ? "Notifications are turned off for Show Chat. Open your iPhone's Settings › Notifications › Show Chat and turn on Allow Notifications." : "Notifications are blocked for this site. Tap the lock or settings icon next to the address, allow Notifications, then come back.") : "";
+  const w = openSheet(`<div class="sheet-hero"><span class="bellbig" aria-hidden="true">${ICON.bell}</span><h3>${esc(title)}</h3>${text ? `<p class="hint">${esc(text)}</p>` : ""}</div>${pv}
+    ${denied ? `<p class="hint center">${esc(help)}</p>` : `<button class="btn" data-alerts-go>Turn on notifications</button><p class="small center" data-alerts-msg>Your phone will ask once. You can turn them off any time.</p>`}
+    <button class="btn plain" data-sheet-close>Not now</button>`, { label: "Notifications" });
+  const go = w.querySelector("[data-alerts-go]");
+  if (go) go.onclick = async () => {
+    go.disabled = true; go.textContent = "Turning on…";
+    const r = await enable();
+    if (r && r.ok) { closeSheet(); toast("Notifications are on"); return; }
+    go.disabled = false; go.textContent = "Try again";
+    const m = w.querySelector("[data-alerts-msg]"); if (m) m.textContent = alertsHelp(r ? r.reason : "error");
+    if (r && r.reason === "ios-home") { closeSheet(); installSheet({ keyUrl }); }
+  };
+}
+
+// ---------- the gallery: every piece at the show as a post, with comments (Instagram style) ----------
+const feedCache = {};
+async function loadFeed(code) {
+  const r = await api(`/show/${code}/feed`, { timeout: 12000 });
+  if (r.ok) { feedCache[code] = r.data; store.set("asc.feed." + code, r.data); }
+  return feedCache[code] || (feedCache[code] = store.get("asc.feed." + code, null));
+}
+const commentCache = {};
+async function loadComments(code, artist, piece) {
+  const r = await api(`/show/${code}/comments?artist=${encodeURIComponent(artist)}&piece=${encodeURIComponent(piece)}`);
+  if (r.ok) commentCache[artist + "/" + piece] = r.data.comments;
+  return r;
+}
+function kindTag(c) {
+  return c.kind === "artist" ? `<span class="ctag">Artist</span>` : c.kind === "show" ? `<span class="ctag">Show</span>` : c.kind === "exhibitor" ? `<span class="ctag soft">Exhibitor</span>` : "";
+}
+// ctx: { code, me (id of whoever is looking), mod (can remove any comment here), liked, canLike, dm (href or data-go target), dmLabel, own }
+function postCard(code, post, a, ctx) {
+  const pc = post.piece, key = `${a.id}.${pc.id}`, title = pc.title || "Untitled";
+  const liked = ctx.liked ? ctx.liked(a.id, pc.id) : false;
+  const recent = (post.recent || []).map((c) => `<p class="cline"><b>${esc(c.name)}</b>${kindTag(c)} ${linkify(c.body)}</p>`).join("");
+  return `<article class="post" data-post="${esc(key)}">
+    <header class="post-h">${avatar(a, "sm")}<span class="grow"><b>${esc(a.name)}</b><span class="small">${esc([a.booth ? "Booth " + a.booth : "", a.medium].filter(Boolean).join(" · "))}</span></span>${a.booth ? `<span class="booth">${esc(a.booth)}</span>` : ""}</header>
+    <button type="button" class="post-img" data-post-img="${esc(key)}" aria-label="Open ${esc(title)}"><img src="${esc(imgUrl(code, pc.img))}" alt="${esc(title)}" loading="lazy">${pc.sold ? `<span class="soldtag">Sold</span>` : ""}<span class="burst" aria-hidden="true">${HEART(true)}</span></button>
+    <div class="post-act">${ctx.canLike ? `<button type="button" class="pa ${liked ? "on" : ""}" data-like="${esc(key)}" aria-pressed="${liked}" aria-label="${liked ? "Liked. Tap to unlike" : "Like " + esc(title)}">${HEART(liked)}</button>` : ""}
+      <button type="button" class="pa" data-open-post="${esc(key)}" aria-label="Comments">${ICON.comment}</button>
+      ${ctx.dm && !ctx.own(a.id) ? `<a class="pa" ${ctx.dm(a, pc)} aria-label="Message ${esc(a.name)} about ${esc(title)}">${ICON.plane}</a>` : ""}
+      <span class="grow"></span>${pc.price ? `<span class="price">${esc(pc.price)}</span>` : ""}</div>
+    <div class="post-body"><p class="ptitle"><b>${esc(title)}</b>${pc.note ? ` <span class="small">${esc(pc.note)}</span>` : ""}</p>
+      ${post.comments > 2 ? `<button type="button" class="linkish" data-open-post="${esc(key)}">View all ${post.comments} comments</button>` : ""}${recent}
+      ${!post.comments ? `<button type="button" class="linkish" data-open-post="${esc(key)}">Add a comment…</button>` : post.comments <= 2 ? `<button type="button" class="linkish" data-open-post="${esc(key)}">Reply…</button>` : ""}</div>
+  </article>`;
+}
+function feedHtml(code, data, ctx) {
+  if (!data) return `<div class="boot">Loading the gallery…</div>`;
+  if (!data.posts.length) return `<div class="empty"><h3>No artwork yet</h3><p>When artists add photos of their pieces, they show up here. Tap the heart to like a piece, comment on it, or message the artist.</p></div>`;
+  return `<div class="feed">${data.posts.map((p) => { const a = data.artists[p.artist]; return a ? postCard(code, p, a, ctx) : ""; }).join("")}</div>`;
+}
+// One piece with all its comments, and a box to add one.
+function postDetailHtml(code, a, pc, comments, ctx) {
+  const key = `${a.id}.${pc.id}`, title = pc.title || "Untitled", liked = ctx.liked ? ctx.liked(a.id, pc.id) : false;
+  const list = comments == null ? `<p class="small center">Loading comments…</p>` : comments.length ? comments.map((c) => `<div class="cmt" data-cid="${esc(c.id)}">${avatar({ id: c.by, name: c.name }, "xs")}<div class="grow"><p><b>${esc(c.name)}</b>${kindTag(c)} ${linkify(c.body)}</p><span class="small">${ago(c.ts)}${c.by === ctx.me || ctx.mod ? ` · <button type="button" class="linkish danger" data-c-del="${esc(c.id)}">Remove</button>` : ""}</span></div></div>`).join("")
+    : `<p class="small center">No comments yet. Say what you love about it, or ask a question.</p>`;
+  return `<div class="postd" data-post="${esc(key)}">
+    <header class="post-h">${avatar(a, "sm")}<span class="grow"><b>${esc(a.name)}</b><span class="small">${esc([a.booth ? "Booth " + a.booth : "", a.medium].filter(Boolean).join(" · "))}</span></span></header>
+    <button type="button" class="post-img" data-photo="${esc(imgUrl(code, pc.img))}" aria-label="Open photo full screen"><img src="${esc(imgUrl(code, pc.img))}" alt="${esc(title)}">${pc.sold ? `<span class="soldtag">Sold</span>` : ""}</button>
+    <div class="post-act">${ctx.canLike ? `<button type="button" class="pa ${liked ? "on" : ""}" data-like="${esc(key)}" aria-pressed="${liked}" aria-label="${liked ? "Liked. Tap to unlike" : "Like"}">${HEART(liked)}</button>` : ""}<span class="grow"></span>${pc.price ? `<span class="price">${esc(pc.price)}</span>` : ""}</div>
+    <div class="post-body"><p class="ptitle"><b>${esc(title)}</b>${pc.note ? ` <span class="small">${esc(pc.note)}</span>` : ""}${pc.sold ? ` <span class="small">· Sold</span>` : ""}</p>
+      ${ctx.dm && !ctx.own(a.id) ? `<a class="btn small dmbtn" ${ctx.dm(a, pc)}>${ICON.plane} ${esc(ctx.dmLabel || "Message " + (a.name || "").split(/\s+/)[0] + " about this")}</a>` : ""}
+      <p class="label" style="margin-top:14px">Comments</p><div class="cmts">${list}</div></div>
+  </div>`;
+}
+function commentForm(ctx) {
+  return `<form class="composer cform" id="c-form">${ctx.needName ? `<input class="input cname" id="c-name" maxlength="60" autocomplete="name" placeholder="Your name" aria-label="Your name" required>` : ""}<div class="pill"><textarea class="input" rows="1" id="c-input" maxlength="500" placeholder="Add a comment…" aria-label="Comment" enterkeyhint="send"></textarea><button class="send" type="submit" aria-label="Post comment">${ICON.send}</button></div></form>`;
+}
+// Double-tap a picture to like it, single tap opens the post (after a beat, so a double-tap isn't read as two taps).
+function postTaps(root, { open, like }) {
+  let last = null, timer = null;
+  root.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest("[data-post-img]");
+    if (!b) return;
+    e.preventDefault();
+    const k = b.dataset.postImg, now = Date.now();
+    if (last && last.k === k && now - last.t < 320) {
+      clearTimeout(timer); last = null;
+      b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop");
+      like(k, true);
+      return;
+    }
+    last = { k, t: now };
+    clearTimeout(timer); timer = setTimeout(() => { last = null; open(k); }, 330);
+  });
+}
+
 
 // ---------- sessions ----------
 const sessions = () => store.get("asc.sessions", {});
@@ -247,8 +443,7 @@ const Theme = {
     const v = Theme.get(), root = document.documentElement;
     if (v === "auto") delete root.dataset.theme; else root.dataset.theme = v;
     const dark = v === "dark" || (v === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", dark ? "#151c1d" : "#0d6b63");
+    for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.setAttribute("content", dark ? "#161618" : "#f9f9f9");
   },
 };
 Theme.apply();
@@ -433,6 +628,59 @@ const smsHref = (phone, body) => `sms:${phone.replace(/[^\d+]/g, "")}?&body=${en
 const mailHref = (email, subject, body) => `mailto:${encodeURIComponent(email).replace(/%40/g, "@")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 const PHOTO_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="15" rx="3"/><circle cx="12" cy="12.5" r="3.5"/><path d="M8.5 5l1.5-2h4l1.5 2"/></svg>`;
 
+// ---------- moving between screens like iOS: slide in, slide back, swipe from the left edge to go back ----------
+function animateIn(root, kind) {
+  if (!kind) return;
+  try { if (matchMedia("(prefers-reduced-motion: reduce)").matches) return; } catch {}
+  const el = root.firstElementChild; if (!el || !el.classList) return;
+  el.classList.add("anim-" + kind);
+  el.addEventListener("animationend", () => el.classList.remove("anim-" + kind), { once: true });
+}
+// In a Home Screen app there's no browser back gesture, so the app does it: drag from the left edge.
+function edgeSwipeBack(root, getBack) {
+  if (!isStandalone()) return;
+  let st = null;
+  root.addEventListener("touchstart", (e) => {
+    const t = e.touches[0];
+    if (e.touches.length !== 1 || t.clientX > 26) return;
+    const fn = getBack(); if (!fn) return;
+    st = { x: t.clientX, y: t.clientY, fn, el: root.firstElementChild, dx: 0, locked: false };
+  }, { passive: true });
+  root.addEventListener("touchmove", (e) => {
+    if (!st) return;
+    const t = e.touches[0], dx = t.clientX - st.x, dy = t.clientY - st.y;
+    if (!st.locked) { if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { st = null; return; } if (dx > 8) st.locked = true; else return; }
+    st.dx = Math.max(0, dx); st.el.style.transition = "none"; st.el.style.transform = `translateX(${st.dx}px)`; st.el.style.boxShadow = "-8px 0 24px rgba(0,0,0,.12)";
+  }, { passive: true });
+  const end = () => {
+    if (!st) return; const s = st; st = null;
+    if (!s.locked) return;
+    const w = root.clientWidth || innerWidth;
+    s.el.style.transition = "transform .2s ease-out";
+    if (s.dx > w * 0.28) { s.el.style.transform = `translateX(${w}px)`; setTimeout(() => s.fn(true), 170); }
+    else { s.el.style.transform = ""; setTimeout(() => { s.el.style.transition = ""; s.el.style.boxShadow = ""; }, 220); }
+  };
+  root.addEventListener("touchend", end);
+  root.addEventListener("touchcancel", end);
+}
+// iOS keeps the safe-area gap under the message box even with the keyboard up; drop it while typing.
+document.addEventListener("focusin", (e) => { if (e.target.matches && e.target.matches("textarea, input:not([type=checkbox]):not([type=radio])")) document.documentElement.classList.add("kb"); });
+document.addEventListener("focusout", () => setTimeout(() => { const a = document.activeElement; if (!a || !a.matches || !a.matches("textarea, input")) document.documentElement.classList.remove("kb"); }, 60));
+if (isStandalone()) document.documentElement.classList.add("standalone");
+// iPhone doesn't shrink the page for the keyboard; it slides the page up instead, which can push the
+// chat's top bar off screen. Fit the app to the visible area while the keyboard is up, like Messages.
+if (isIOS() && window.visualViewport) {
+  const vv = window.visualViewport;
+  const fit = () => {
+    const up = innerHeight - vv.height > 120;
+    if (up) { document.documentElement.style.setProperty("--app-h", Math.round(vv.height) + "px"); if (window.scrollY) window.scrollTo(0, 0); }
+    else document.documentElement.style.removeProperty("--app-h");
+  };
+  vv.addEventListener("resize", fit);
+  vv.addEventListener("scroll", fit);
+}
+if (isIOS()) document.documentElement.classList.add("ios");
+
 // ---------- QR ----------
 function qrSvg(text) {
   const q = qrcode(0, "M"); q.addData(text); q.make();
@@ -602,6 +850,7 @@ function ChatApp(code, sess) {
     ng: { picked: [], q: "" }, gadd: [], typing: {},
     alerts: pushSupported() && Notification.permission === "granted" ? "on" : "off",
     ins: null, insAt: 0, data: null, allBooths: false,
+    feed: feedCache[code] || store.get("asc.feed." + code, null), feedAt: 0, comments: cached.comments || [], annVisitors: false,
   };
   const token = sess.token;
   AV_CODE = code;
@@ -619,7 +868,7 @@ function ChatApp(code, sess) {
   function save() {
     const kept = S.messages.slice(-1500), seqs = new Set(kept.map((m) => m.seq)), rx = {};
     for (const k in S.reactions) if (seqs.has(Number(k))) rx[k] = S.reactions[k];
-    store.set(CK, { me: S.me, show: S.show, members: S.members, buyers: S.buyers, messages: kept, lastSeq: S.lastSeq, ann: S.ann, gallery: S.gallery, groups: S.groups, reactions: rx, rseq: S.rseq });
+    store.set(CK, { me: S.me, show: S.show, members: S.members, buyers: S.buyers, messages: kept, lastSeq: S.lastSeq, ann: S.ann, gallery: S.gallery, groups: S.groups, reactions: rx, rseq: S.rseq, comments: S.comments });
   }
   function applyReactions(list) {
     for (const x of list || []) {
@@ -672,6 +921,7 @@ function ChatApp(code, sess) {
     S.me = d.me; S.show = d.show; S.members = d.members; S.buyers = d.buyers; S.ann = d.ann;
     if (d.gallery && !S.galDirty) S.gallery = d.gallery;
     if (d.groups) S.groups = d.groups;
+    if (d.comments) S.comments = d.comments;
     applyReactions(d.reactions);
     if (d.rseq != null) S.rseq = Math.max(S.rseq, d.rseq);
     S.synced = true;
@@ -732,6 +982,7 @@ function ChatApp(code, sess) {
       else if (d.t === "react") { applyReactions([d]); save(); render({ soft: true }); }
       else if (d.t === "typing") gotTyping(d);
       else if (d.t === "insights") { if (view() === "insights" || view() === "buyers") loadIns(); }
+      else if (d.t === "comment") onComment(d);
     };
     ws.onclose = (e) => {
       ws = null;
@@ -847,15 +1098,17 @@ function ChatApp(code, sess) {
   }
   // In-app back: where you came from, else the list the screen belongs to.
   const navStack = [];
-  const go = (v) => { const cur = view(); if (cur !== v) { navStack.push(cur); if (navStack.length > 30) navStack.shift(); } location.hash = v; };
-  const parentOf = (v) => v === "insights" ? "buyers" : v.startsWith("buy:") ? "buyers" : v.startsWith("dm:") ? "dms" : v.startsWith("ginfo:") ? "g:" + v.slice(6) : v.startsWith("g:") || v === "newgroup" ? "groups" : "group";
-  function goBack() {
+  let navAnim = "";
+  const go = (v) => { const cur = view(); if (cur !== v) { navStack.push(cur); if (navStack.length > 30) navStack.shift(); navAnim = "push"; } location.hash = v; };
+  const parentOf = (v) => v === "insights" || v === "comments" ? "buyers" : v.startsWith("post:") ? "feed" : v.startsWith("buy:") ? "buyers" : v.startsWith("dm:") ? "dms" : v.startsWith("ginfo:") ? "g:" + v.slice(6) : v.startsWith("g:") || v === "newgroup" ? "groups" : "group";
+  function goBack(swiped) {
+    navAnim = swiped === true ? "fade" : "pop";
     const v = view();
     let p = navStack.pop();
     while (p && p === v) p = navStack.pop();
     location.hash = p || parentOf(v);
   }
-  const tabs = () => [["group", "Show"], ["dms", "DMs"], ["groups", "Groups"], ...(isDirector() ? [["visitors", "Visitors"]] : [["buyers", "Buyers"]])];
+  const tabs = () => [["group", "Show"], ["dms", "DMs"], ["groups", "Groups"], ["feed", "Gallery"], ...(isDirector() ? [["visitors", "Visitors"]] : [["buyers", "Buyers"]])];
   const viewChans = (v) => v === "group" ? ["group", "ann"] : v.startsWith("dm:") ? [dmCh(v.slice(3))] : v.startsWith("g:") || v.startsWith("buy:") ? [v] : null;
   const chView = (ch) => ch === "group" || ch === "ann" ? "group" : ch.startsWith("dm:") ? "dm:" + dmOther(ch) : ch;
   const groupOf = (gid) => S.groups.find((g) => g.id === gid);
@@ -876,7 +1129,7 @@ function ChatApp(code, sess) {
   const avBtn = (p, cls = "") => p && p.id && member(p.id) ? `<button type="button" class="avbtn" data-profile="${esc(p.id)}" aria-label="${esc(p.name)}, profile">${avatar(p, cls)}</button>` : avatar(p, cls);
   const roomy = (ch) => ch === "group" || ch.startsWith("g:");
 
-  function msgHtml(m, prev) {
+  function msgHtml(m, prev, next) {
     const mine = m.from === S.me.id;
     if (m.kind === "system") return `<p class="sys">${esc(m.body)}</p>`;
     if (m.kind === "move") return `<p class="sys moved">${esc(m.body)}</p>`;
@@ -896,14 +1149,18 @@ function ChatApp(code, sess) {
         <span class="rto">→ ${esc(to ? to.name : "an artist")} ${boothTag(to)}</span>
         ${m.body ? `<span class="rn">${linkify(m.body)}</span>` : ""}${m.meta.status ? `<span class="rs">${esc(m.meta.status)}</span>` : ""}</div>${rx(m)}</div></div>`;
     }
-    const cont = prev && prev.from === m.from && prev.kind === m.kind && m.ts - prev.ts < 5 * 60000 && roomy(m.ch);
+    // Messages in a run (same person, a few minutes apart) sit close together, like iMessage:
+    // the name on the first, the avatar, tail and time on the last.
+    const cont = joins(prev, m), tail = !joins(m, next);
     const showFrom = !mine && roomy(m.ch);
-    return `<div class="msg ${mine ? "me" : ""} ${cont ? "cont" : ""}" data-seq="${m.seq}">
-      ${showFrom ? (cont ? `<span class="av sm" style="visibility:hidden"></span>` : avBtn(sender || { id: m.from, name }, "sm")) : ""}
-      <div class="body rxz">${showFrom ? `<p class="from"><b>${esc(name)}</b>${boothTag(sender)}<span class="time">${fmtTime(m.ts)}</span></p>` : ""}
+    return `<div class="msg ${mine ? "me" : ""} ${cont ? "cont" : ""} ${tail ? "tail" : ""}" data-seq="${m.seq}">
+      ${showFrom ? (tail ? avBtn(sender || { id: m.from, name }, "sm") : `<span class="av sm" style="visibility:hidden"></span>`) : ""}
+      <div class="body rxz">${showFrom && !cont ? `<p class="from"><b>${esc(name)}</b>${boothTag(sender)}</p>` : ""}
       ${pieceCard(code, m)}${m.meta && m.meta.img ? photoHtml(imgUrl(code, m.meta.img)) : ""}${m.body ? `<div class="bubble">${pieceInline(m)}${linkify(m.body)}</div>` : ""}${rx(m)}
-      ${!showFrom ? `<span class="state">${fmtTime(m.ts)}</span>` : ""}</div></div>`;
+      ${tail ? `<span class="state">${fmtTime(m.ts)}</span>` : ""}</div></div>`;
   }
+  const SOLO = new Set(["system", "move", "ann", "ref"]);
+  const joins = (a, b) => !!(a && b && a.from === b.from && !SOLO.has(a.kind) && !SOLO.has(b.kind) && Math.abs(b.ts - a.ts) < 5 * 60000 && new Date(a.ts).toDateString() === new Date(b.ts).toDateString());
   function pendingHtml(o) {
     return `<div class="msg me pending"><div class="body">${o.photo ? photoHtml(o.photo) : ""}${o.body || o.kind === "ref" ? `<div class="bubble">${o.kind === "ref" ? "Buyer referral" : linkify(o.body)}</div>` : ""}<span class="state">${S.online ? "Sending…" : "Waiting for signal"}</span></div></div>`;
   }
@@ -922,11 +1179,11 @@ function ChatApp(code, sess) {
     const dots = typingHtml(chs);
     if (!list.length && !pend.length) return `<div class="empty"><p>${emptyText}</p></div>${dots ? `<div class="msgs">${dots}</div>` : ""}`;
     let out = "", day = "", prev = null;
-    for (const m of list) {
+    list.forEach((m, i) => {
       const d = fmtDay(m.ts);
-      if (d !== day) { out += `<p class="daymark">${d}</p>`; day = d; prev = null; }
-      out += msgHtml(m, prev); prev = m;
-    }
+      if (d !== day) { out += `<p class="daymark"><b>${d}</b> ${fmtTime(m.ts)}</p>`; day = d; prev = null; }
+      out += msgHtml(m, prev, list[i + 1]); prev = m;
+    });
     for (const o of pend) out += pendingHtml(o);
     return `<div class="msgs">${out}${dots}</div>`;
   }
@@ -938,9 +1195,9 @@ function ChatApp(code, sess) {
     let b = "";
     if (!S.online) b += `<div class="banner warn"><span class="grow">No signal right now. ${S.outbox.length ? `${S.outbox.length} message${S.outbox.length > 1 ? "s" : ""} will send when you're back.` : "New messages will show when you're back."}</span></div>`;
     else if (S.outbox.length) b += `<div class="banner"><span class="grow">Sending ${S.outbox.length} message${S.outbox.length > 1 ? "s" : ""}…</span></div>`;
-    if (S.alerts !== "on" && !S.read.alertsDismissed) {
+    if (S.alerts !== "on" && !S.read.alertsDismissed && tabs().some(([t]) => t === view())) {
       const ios = isIOS() && !isStandalone();
-      b += `<div class="banner"><span class="grow">${ios ? "Add Show Chat to your Home Screen to get alerts for buyers and referrals." : "Turn on alerts so you don't miss buyers and referrals."}</span><button data-act="alerts-banner">${ios ? "How" : "Turn on"}</button><button data-act="alerts-dismiss" aria-label="Dismiss">✕</button></div>`;
+      b += `<div class="banner nudge"><span class="bi" aria-hidden="true">${ICON.bell}</span><span class="grow">${ios ? "<b>Get notified about new messages.</b> Add Show Chat to your Home Screen first." : "<b>Turn on notifications</b> so you never miss a buyer or a message."}</span><button data-act="alerts-banner">${ios ? "Show me" : "Turn on"}</button><button data-act="alerts-dismiss" aria-label="Dismiss">✕</button></div>`;
     }
     return b;
   }
@@ -952,26 +1209,27 @@ function ChatApp(code, sess) {
   }
   function tabsHtml(cur) {
     // Each tab shows how many unread messages it holds, and clears once they're read.
-    const badge = { group: unread("group"), dms: unreadPrefix("dm:"), groups: unreadGroups(), buyers: unreadPrefix("buy:") };
-    const label = { group: "Show", dms: "DMs", groups: "Groups", buyers: "Buyers", visitors: "Visitors" };
-    return `<div class="seg" role="tablist">${tabs().map(([v]) => `<button type="button" role="tab" data-tab="${v}" aria-selected="${cur === v}" aria-label="${label[v]}${badge[v] ? `, ${badge[v]} unread` : ""}">${label[v]}${badge[v] ? ` <span class="badge" aria-hidden="true">${badge[v]}</span>` : ""}</button>`).join("")}</div>`;
+    const badge = { group: unread("group"), dms: unreadPrefix("dm:"), groups: unreadGroups(), buyers: unreadPrefix("buy:"), feed: newComments() };
+    return tabBar(tabs().map(([v, l]) => [v, l, badge[v] || 0]), cur);
   }
-  function topBar() {
+  function topBar(title) {
     const artists = S.members.filter((m) => m.role === "artist").length;
-    return `<div class="appbar"><div class="grow"><h2>${esc(S.show.name)}</h2><div class="sub">${esc([`${artists} artist${artists === 1 ? "" : "s"}`, S.show.venue].filter(Boolean).join(" · "))}</div></div>
+    const sub = !title || title === S.show.name ? [`${artists} artist${artists === 1 ? "" : "s"}`, S.show.venue, S.show.dates] : [S.show.name];
+    return `<div class="appbar large"><div class="grow"><div class="sub">${esc(sub.filter(Boolean).join(" · "))}</div><h2>${esc(title || S.show.name)}</h2></div>
       <button class="iconbtn" data-go="people" aria-label="Who's here">${ICON.people}</button>
       <button class="iconbtn" data-go="me" aria-label="Your profile and settings">${S.me.photo ? avatar(S.me, "xs") : ICON.gear}</button></div>`;
   }
+  const backLabel = () => ({ group: "Show", dms: "DMs", groups: "Groups", buyers: "Buyers", visitors: "Visitors", feed: "Gallery" }[navStack.length ? navStack[navStack.length - 1] : parentOf(view())] || "Back");
   function subBar(title, sub, extra = "") {
-    return `<div class="appbar"><button class="iconbtn" data-act="back" aria-label="Back">${ICON.back}</button><div class="grow"><h2>${title}</h2>${sub ? `<div class="sub">${sub}</div>` : ""}</div>${extra}</div>`;
+    return `<div class="appbar nav"><button class="backbtn" data-act="back" aria-label="Back">${ICON.back}<span>${esc(backLabel())}</span></button><div class="grow"><h2>${title}</h2>${sub ? `<div class="sub">${sub}</div>` : ""}</div><div class="navx">${extra}</div></div>`;
   }
   function composer(ch, placeholder, { refer = false, announce = false } = {}) {
     return `<form class="composer" data-compose="${esc(ch)}">
       ${refer ? `<button class="refbtn" type="button" data-go="refer">${ICON.refer}Refer</button>` : ""}
       ${announce ? `<button class="refbtn ann" type="button" data-go="ann">${ICON.megaphone}Announce</button>` : ""}
       <button class="photobtn" type="button" data-act="photo" aria-label="Send a photo">${PHOTO_ICON}</button>
-      <textarea class="input" rows="1" id="compose-input" data-draft="c:${esc(ch)}" placeholder="${esc(placeholder)}" aria-label="Message" enterkeyhint="send"></textarea>
-      <button class="send" type="submit" aria-label="Send">${ICON.send}</button></form>`;
+      <div class="pill"><textarea class="input" rows="1" id="compose-input" data-draft="c:${esc(ch)}" placeholder="${esc(placeholder)}" aria-label="Message" enterkeyhint="send"></textarea>
+      <button class="send" type="submit" aria-label="Send">${ICON.send}</button></div></form>`;
   }
 
   // Show tab: the whole show's chat, with the director's announcements in it.
@@ -981,9 +1239,9 @@ function ChatApp(code, sess) {
     const foot = isDirector() ? composer("group", "Message everyone at the show", { announce: true })
       : open ? composer("group", "Message the show", { refer: true })
       : `<div class="composer readonly"><button class="refbtn" type="button" data-go="refer">${ICON.refer}Refer</button><span class="grow small">Only the show director posts here. Use DMs or Groups to talk with other artists.</span></div>`;
-    return `<section class="screen">${topBar()}${tabsHtml("group")}${banners()}${pinnedHtml()}
+    return `<section class="screen root">${topBar(S.show.name)}${banners()}${pinnedHtml()}
       ${chatArea(["group", "ann"], open ? "Say hello to the other exhibitors." : "Announcements from the show director show up here.")}
-      ${foot}</section>`;
+      ${foot}${tabsHtml("group")}</section>`;
   }
   function convoRow(go, av, title, tag, last, pv, n) {
     return `<button class="convo ${n ? "unread" : ""}" data-go="${esc(go)}">${av}<span class="who"><span class="top"><span class="nm">${title}</span>${tag}${last ? `<span class="time">${fmtShort(last.ts)}</span>` : ""}</span><span class="pv">${esc(pv)}</span></span>${n ? `<span class="badge">${n}</span>` : ""}</button>`;
@@ -995,9 +1253,9 @@ function ChatApp(code, sess) {
     const rest = rows.filter((r) => !r.last).sort((a, b) => a.m.name.localeCompare(b.m.name));
     const row = ({ m, last, n }) => convoRow("dm:" + m.id, avatar(m), esc(m.name), boothTag(m), last, last ? preview(last) : m.role === "director" ? "Show director" : m.medium || "Say hello", n);
     const refer = isDirector() ? "" : `<button class="galrow" data-go="refer"><span class="grow"><b>Send a buyer to another artist</b><span class="small">They get an alert and it shows in your DMs with them</span></span><span aria-hidden="true">›</span></button>`;
-    return `<section class="screen">${topBar()}${tabsHtml("dms")}${banners()}
+    return `<section class="screen root">${topBar("Messages")}${banners()}
       <div class="scroll">${refer}${talking.map(row).join("")}${rest.length && talking.length ? `<p class="listlabel">Everyone else</p>` : ""}${rest.map(row).join("")}
-        ${rows.length ? "" : `<div class="empty"><p>No one else has joined yet. Share the show code ${esc(code)}.</p></div>`}</div></section>`;
+        ${rows.length ? "" : `<div class="empty"><p>No one else has joined yet. Share the show code ${esc(code)}.</p></div>`}</div>${tabsHtml("dms")}</section>`;
   }
   function groupAv(g) {
     const others = g.members.filter((id) => id !== S.me.id).map(member).filter(Boolean).slice(0, 2);
@@ -1008,10 +1266,10 @@ function ChatApp(code, sess) {
   function vGroups() {
     const rows = S.groups.map((g) => { const ch = "g:" + g.id; return { g, last: lastIn(ch), n: unread(ch) }; })
       .sort((a, b) => (b.last ? b.last.seq : 0) - (a.last ? a.last.seq : 0) || b.g.created - a.g.created);
-    return `<section class="screen">${topBar()}${tabsHtml("groups")}${banners()}
+    return `<section class="screen root">${topBar("Groups")}${banners()}
       <div class="scroll"><button class="galrow" data-go="newgroup"><span class="grow"><b>New group</b><span class="small">Pick who's in it. Only they see it.</span></span><span aria-hidden="true">+</span></button>
         ${rows.length ? rows.map(({ g, last, n }) => convoRow("g:" + g.id, groupAv(g), esc(g.name), `<span class="pill">${g.members.length}</span>`, last, last ? preview(last) : groupNames(g), n)).join("")
-          : `<div class="empty"><p>No groups yet. Start one with just the people you pick, like your aisle or the artists sharing a van.</p></div>`}</div></section>`;
+          : `<div class="empty"><p>No groups yet. Start one with just the people you pick, like your aisle or the artists sharing a van.</p></div>`}</div>${tabsHtml("groups")}</section>`;
   }
   function vGroupChat(gid) {
     const g = groupOf(gid);
@@ -1087,9 +1345,9 @@ function ChatApp(code, sess) {
     }).sort((a, b) => (b.last ? b.last.seq : 0) - (a.last ? a.last.seq : 0));
     const g = S.gallery, ng = g.booth.length + g.pieces.length;
     const galRow = `<button class="galrow" data-go="booth"><span class="grow"><b>Booth and pieces</b><span class="small">${ng ? esc(galSummary().replace("On your QR page now: ", "On your QR page: ")) : "Add photos so buyers can tap a piece to ask about it"}</span></span><span aria-hidden="true">›</span></button>`;
-    return `<section class="screen">${topBar()}${tabsHtml("buyers")}${banners()}
-      <div class="scroll">${galRow}${insightsRow()}${rows.length ? rows.map(({ b, last, n }) => `<button class="convo ${n ? "unread" : ""}" data-go="buy:${b.id}">${avatar({ id: b.id, name: b.name || "Visitor" })}<span class="who"><span class="top"><span class="nm">${esc(b.name || "Visitor")}</span>${b.phone ? `<span class="pill">Text</span>` : b.email ? `<span class="pill">Email</span>` : ""}${last ? `<span class="time">${fmtShort(last.ts)}</span>` : ""}</span><span class="pv">${last ? esc((last.from === S.me.id ? "You: " : "") + (last.body || (last.meta && last.meta.img ? "Photo" : ""))) : ""}</span></span>${n ? `<span class="badge">${n}</span>` : ""}</button>`).join("")
-        : `<div class="empty"><p>When a buyer scans your QR card and sends a message, it shows up here.</p><a class="btn small" href="/s/${esc(code)}/cards?only=me">${ICON.qr} Your QR card</a></div>`}</div></section>`;
+    return `<section class="screen root">${topBar("Buyers")}${banners()}
+      <div class="scroll">${galRow}${commentsRow()}${insightsRow()}${rows.length ? rows.map(({ b, last, n }) => `<button class="convo ${n ? "unread" : ""}" data-go="buy:${b.id}">${avatar({ id: b.id, name: b.name || "Visitor" })}<span class="who"><span class="top"><span class="nm">${esc(b.name || "Visitor")}</span>${b.phone ? `<span class="pill">Text</span>` : b.email ? `<span class="pill">Email</span>` : ""}${last ? `<span class="time">${fmtShort(last.ts)}</span>` : ""}</span><span class="pv">${last ? esc((last.from === S.me.id ? "You: " : "") + (last.body || (last.meta && last.meta.img ? "Photo" : ""))) : ""}</span></span>${n ? `<span class="badge">${n}</span>` : ""}</button>`).join("")
+        : `<div class="empty"><p>When a buyer scans your QR card and sends a message, it shows up here.</p><a class="btn small" href="/s/${esc(code)}/cards?only=me">${ICON.qr} Your QR card</a></div>`}</div>${tabsHtml("buyers")}</section>`;
   }
   function vBuyer(bid) {
     const b = buyer(bid);
@@ -1130,7 +1388,9 @@ function ChatApp(code, sess) {
       <form class="sticky-foot" id="ann-form"><label class="label" for="ann-msg">New announcement</label>
         <textarea class="textarea" id="ann-msg" data-draft="ann" style="min-height:70px" placeholder="Load-out starts at 5pm Sunday…" required></textarea>
         <div class="chips"><button type="button" class="chip" data-urgent="0" aria-pressed="${!S.annUrgent}">Info</button><button type="button" class="chip urgent" data-urgent="1" aria-pressed="${S.annUrgent}">Urgent, pin it</button></div>
-        <button class="btn">Send to all ${n} exhibitor${n === 1 ? "" : "s"}</button></form></section>`;
+        <div class="chips" role="radiogroup" aria-label="Who gets it"><button type="button" class="chip" data-annvis="0" aria-pressed="${!S.annVisitors}">Exhibitors</button><button type="button" class="chip" data-annvis="1" aria-pressed="${S.annVisitors}">Exhibitors and visitors</button></div>
+        ${S.annVisitors ? `<p class="small">Visitors see it at the top of the visitor app, and get a notification if they turned on show news.</p>` : ""}
+        <button class="btn">Send to ${S.annVisitors ? "everyone" : `all ${n} exhibitor${n === 1 ? "" : "s"}`}</button></form></section>`;
   }
   function vRefer() {
     const q = S.refer.q.toLowerCase();
@@ -1178,11 +1438,12 @@ function ChatApp(code, sess) {
           <div class="field"><label class="label" for="me-email">Email</label><input class="input" id="me-email" data-draft="me:email" type="email" value="${esc(me.email || "")}" maxlength="120" autocomplete="email"></div></div>
           <p class="small">If you add these, buyers on your QR page get one-tap buttons to move the chat to text or email, with the whole conversation.${S.show.mail ? " Your email also gets buyer messages whenever alerts aren't on for this phone." : ""}</p>` : ""}
           <button class="btn ghost">Save</button></form>
-        <div class="card"><h3>Alerts</h3>
-          ${S.alerts === "on" ? `<p class="hint">Alerts are on for this phone. You'll get buyer messages, referrals, direct messages and announcements.</p><div class="btnrow"><button class="btn small ghost" data-act="test-alert">Send me a test alert</button></div>`
-            : ios ? `<p class="hint"><b>On iPhone, add Show Chat to your Home Screen first.</b></p><ol class="hint" style="margin:0;padding-left:18px"><li>Tap the Share button at the bottom of Safari.</li><li>Choose <b>Add to Home Screen</b>, then Add.</li><li>Open Show Chat from the new icon and tap Turn on alerts.</li></ol><p class="small">You stay signed in on the Home Screen app.</p>`
-            : `<p class="hint">Get a buzz when a buyer messages you or another artist sends you a buyer.</p><button class="btn" data-act="alerts-on">Turn on alerts</button><p class="small" id="alert-help"></p>`}
+        <div class="card"><h3>Notifications</h3>
+          ${S.alerts === "on" ? `<p class="hint"><span class="okdot"></span> On for this phone. You'll get buyer messages, comments on your work, referrals, direct messages and announcements.</p><div class="btnrow"><button class="btn small ghost" data-act="test-alert">Send me a test notification</button></div>`
+            : ios ? `<p class="hint">On iPhone, notifications work once Show Chat is on your Home Screen. It takes three taps, and you stay signed in.</p><button class="btn" data-act="install">${ICON.iosShare} Add to Home Screen</button>`
+            : `<p class="hint">Get a buzz when a buyer messages you, someone comments on your work, or another artist sends you a buyer.</p><button class="btn" data-act="alerts-on">${ICON.bell} Turn on notifications</button><p class="small" id="alert-help"></p>`}
         </div>
+        ${!isStandalone() && !ios ? `<div class="card"><h3>Home Screen app</h3><p class="hint">Open Show Chat from its own icon, full screen, like any other app.</p><button class="btn ghost" data-act="install">Add to Home Screen</button></div>` : ""}
         <div class="card"><h3>Sounds and look</h3>
           <label class="check"><input type="checkbox" id="me-sound" ${Sound.on ? "checked" : ""}> Play a sound when a message comes in</label>
           <p class="label" style="margin-top:6px">Light or dark</p>${themeHtml()}<p class="small">Auto follows your phone's setting.</p></div>
@@ -1353,13 +1614,13 @@ function ChatApp(code, sess) {
   }
   function vVisitors() {
     const d = S.data;
-    if (!d) { loadData(); return `<section class="screen">${topBar()}${tabsHtml("visitors")}<div class="boot">Loading…</div></section>`; }
+    if (!d) { loadData(); return `<section class="screen root">${topBar("Visitors")}<div class="boot">Loading…</div>${tabsHtml("visitors")}</section>`; }
     if (Date.now() - (S.dataAt || 0) > 30000) setTimeout(loadData, 0);
     const t = d.totals;
     const visitorUrl = `${origin}/v/${code}`;
     const unclaimed = d.booths.filter((b) => !b.claimed && b.savers > 0);
     const boothRows = d.booths.filter((b) => b.visitors || b.savers || b.claimed).slice(0, S.allBooths ? 500 : 25);
-    return `<section class="screen">${topBar()}${tabsHtml("visitors")}
+    return `<section class="screen root grouped">${topBar("Visitors")}
       <div class="scroll"><div class="pad">
         <div class="stats">${tile(t.visitors, "visitors in the app")}${tile(t.savers, "saved something")}${tile(t.saves, "saves")}${tile(t.visits, "booth visits")}${tile(t.qrScans, "booth QR scans")}${tile(t.typed, "booth numbers typed")}</div>
         <div class="card tint"><h3>Visitor QR</h3><p class="hint">Put this on tickets, the entrance sign and the map. Visitors open the show, type a booth number or scan a booth, and save what they like.</p>
@@ -1386,7 +1647,87 @@ function ChatApp(code, sess) {
           ${d.sales.length ? `<div class="stats">${tile(d.salesTotals.count, "sales")}${tile(money(d.salesTotals.amount), "total")}${d.show.commission ? tile(money(d.salesTotals.commission), "commission") : ""}</div>
           ${d.sales.slice(0, 30).map((x) => `<div class="insrow"><span class="booth">${esc(x.booth)}</span><span class="grow"><b>${esc(x.artist)}</b><span class="small">${esc(x.title || "Sale")} · ${money(x.amount)}${x.commission ? ` · ${money(x.commission)} commission` : ""} · ${fmtShort(x.created)}</span></span></div>`).join("")}` : `<p class="small">No shared sales yet.</p>`}</div>
         <p class="small">You see visitor totals by booth. Artists' chats, buyers and prices stay private to them, and visitors choose what contact they share.</p>
-      </div></div></section>`;
+      </div></div>${tabsHtml("visitors")}</section>`;
+  }
+
+  // ----- Gallery: every piece at the show, with comments; artists hear about comments on their work -----
+  const newComments = () => S.comments.filter((c) => c.by !== S.me.id && c.ts > (S.read.comments || 0)).length;
+  function feedCtx() {
+    return {
+      me: S.me.id, canLike: false, own: (id) => id === S.me.id,
+      mod: false, dm: (a, pc) => `href="#" data-act="dm-piece" data-aid="${esc(a.id)}" data-title="${esc(pc.title || "")}"`, dmLabel: "",
+    };
+  }
+  function ensureFeed(force) {
+    if (!force && S.feed && Date.now() - S.feedAt < 30000) return;
+    S.feedAt = Date.now();
+    loadFeed(code).then((d) => { if (d) { S.feed = d; if (view() === "feed" || view().startsWith("post:")) { lastHtml = ""; render(); } } });
+  }
+  function commentsRow() {
+    if (S.me.role !== "artist") return "";
+    const n = newComments(), total = S.comments.length;
+    return `<button class="galrow" data-go="comments"><span class="grow"><b>Comments on your pieces</b><span class="small">${n ? `${n} new` : total ? `${total} comment${total === 1 ? "" : "s"}` : "When visitors comment on your work in the Gallery, it shows up here"}</span></span>${n ? `<span class="badge red">${n}</span>` : `<span aria-hidden="true">›</span>`}</button>`;
+  }
+  function vFeed() {
+    ensureFeed();
+    const mine = S.me.role === "artist" && S.comments.length ? commentsRow() : "";
+    const g = S.gallery, none = S.me.role === "artist" && !g.pieces.length ? `<button class="galrow" data-go="booth"><span class="grow"><b>Add your pieces to the Gallery</b><span class="small">Visitors can like them, comment and message you</span></span><span aria-hidden="true">›</span></button>` : "";
+    return `<section class="screen root">${topBar("Gallery")}${banners()}
+      <div class="scroll" id="feedscroll">${mine}${none}${feedHtml(code, S.feed, feedCtx())}</div>${tabsHtml("feed")}</section>`;
+  }
+  function findPost(key) {
+    const [aid, pid] = key.split(".");
+    const fa = S.feed && S.feed.artists[aid], m = member(aid) || fa;
+    let pc = S.feed && (S.feed.posts.find((p) => p.artist === aid && p.piece.id === pid) || {}).piece;
+    if (!pc && aid === S.me.id) pc = S.gallery.pieces.find((x) => x.id === pid);
+    return { aid, pid, a: m ? { ...(fa || {}), ...m } : null, pc };
+  }
+  function vPost(key) {
+    const { aid, pid, a, pc } = findPost(key);
+    if (!a || !pc) { ensureFeed(true); return vGone(S.feed ? "That piece isn't listed any more." : "Opening…"); }
+    const ck = aid + "/" + pid;
+    if (!(ck in commentCache)) { commentCache[ck] = null; loadComments(code, aid, pid).then(() => { lastHtml = ""; render(); }); }
+    if (aid === S.me.id && S.comments.some((c) => c.piece === pid && c.ts > (S.read.comments || 0))) { S.read.comments = Math.max(S.read.comments || 0, ...S.comments.map((c) => c.ts)); saveRead(); }
+    const ctx = { ...feedCtx(), mod: isDirector() || aid === S.me.id };
+    return `<section class="screen">${subBar(esc(pc.title || "Untitled"), esc(a.name))}
+      <div class="scroll">${postDetailHtml(code, a, pc, commentCache[ck], ctx)}</div>${commentForm({ needName: false })}</section>`;
+  }
+  function vComments() {
+    if (S.comments.length) { S.read.comments = Math.max(S.read.comments || 0, ...S.comments.map((c) => c.ts)); saveRead(); }
+    const pcs = new Map(S.gallery.pieces.map((p) => [p.id, p]));
+    return `<section class="screen">${subBar("Comments", "On your pieces in the Gallery")}
+      <div class="scroll">${S.comments.length ? S.comments.map((c) => { const pc = pcs.get(c.piece); return `<button class="convo" data-go="post:${esc(S.me.id)}.${esc(c.piece)}">${pc ? `<img class="cover" src="${esc(imgUrl(code, pc.thumb || pc.img))}" alt="">` : avatar({ id: c.by, name: c.name })}<span class="who"><span class="top"><span class="nm">${esc(c.name)}</span>${kindTag(c)}<span class="time">${ago(c.ts)}</span></span><span class="pv">${esc((pc ? (pc.title || "Untitled") + ": " : "") + c.body)}</span></span></button>`; }).join("")
+        : `<div class="empty"><h3>No comments yet</h3><p>Visitors see your pieces in the Gallery and can comment on them. You'll get a notification when they do.</p></div>`}</div></section>`;
+  }
+  function onComment(d) {
+    if (d.removed) {
+      S.comments = S.comments.filter((c) => c.id !== d.removed);
+      const ck = d.artist + "/" + d.piece; if (commentCache[ck]) commentCache[ck] = commentCache[ck].filter((c) => c.id !== d.removed);
+      const post = S.feed && S.feed.posts.find((p) => p.artist === d.artist && p.piece.id === d.piece);
+      if (post) { post.comments = Math.max(0, post.comments - 1); post.recent = (post.recent || []).filter((c) => c.id !== d.removed); }
+      save(); lastHtml = ""; return render();
+    }
+    const c = d.c, ck = c.artist + "/" + c.piece;
+    if (commentCache[ck] && !commentCache[ck].some((x) => x.id === c.id)) commentCache[ck].push(c);
+    const post = S.feed && S.feed.posts.find((p) => p.artist === c.artist && p.piece.id === c.piece);
+    if (post && !(post.recent || []).some((x) => x.id === c.id)) { post.comments++; post.recent = [...(post.recent || []), c].slice(-2); }
+    if (c.artist === S.me.id && c.by !== S.me.id && !S.comments.some((x) => x.id === c.id)) {
+      S.comments.unshift(c); save();
+      const here = view() === "post:" + c.artist + "." + c.piece;
+      if (document.visibilityState === "visible" && !here) { Sound.ping(); const pc = S.gallery.pieces.find((x) => x.id === c.piece); toast(`${c.name} commented on ${pc && pc.title ? pc.title : "your piece"}: ${c.body}`.slice(0, 110), () => go(`post:${c.artist}.${c.piece}`)); }
+    }
+    lastHtml = ""; render();
+  }
+  async function postComment() {
+    const key = view().slice(5), [aid, pid] = key.split(".");
+    const el = $("#c-input"), body = el ? el.value.trim() : "";
+    if (!body) return;
+    const id = uid();
+    el.value = ""; autosize(el);
+    const r = await api(`/show/${code}/comment`, { method: "POST", token, body: { id, artist: aid, piece: pid, body } });
+    if (!r.ok) { el.value = body; return toast(r.status === 0 ? "No signal right now. Try again when you're connected." : r.data.error || "Couldn't post that."); }
+    onComment({ c: r.data.comment });
+    const sc = $(".scroll", app); if (sc) sc.scrollTop = sc.scrollHeight;
   }
 
   function vWelcome() {
@@ -1398,7 +1739,7 @@ function ChatApp(code, sess) {
           <p class="hint">Keep your own sign-in link somewhere safe, in case you switch phones.</p><button class="btn ghost" data-act="copy" data-text="${esc(myLink())}">Copy my director link</button>`
           : `<p>Your QR card lets buyers message you straight from your booth.</p><a class="btn" href="/s/${esc(code)}/cards?only=me">${ICON.qr} See your QR card</a>
             <button class="btn ghost" data-go="booth">Add booth and piece photos</button>`}
-        ${pushSupported() ? `<button class="btn ghost" data-act="alerts-on">Turn on alerts</button>` : isIOS() ? `<button class="btn ghost" data-go="me">Get alerts on iPhone</button>` : ""}
+        ${pushSupported() || isIOS() ? `<button class="btn ghost" data-act="alerts-on">${ICON.bell} Turn on notifications</button>` : ""}
         <button class="btn ghost" data-go="group">Go to the show chat</button>
       </div></div></section>`;
   }
@@ -1407,8 +1748,9 @@ function ChatApp(code, sess) {
   let lastHtml = "";
   function render(opts = {}) {
     const v = view();
-    if (opts.soft && ["refer", "me", "people", "welcome", "booth", "insights", "visitors"].includes(v)) { updateBadges(); return; }
+    if (opts.soft && ["refer", "me", "people", "welcome", "booth", "insights", "visitors", "comments"].includes(v)) { updateBadges(); return; }
     const prevScroller = $("#scroller");
+    const listScroll = !prevScroller && $(".scroll", app), listTop = listScroll ? listScroll.scrollTop : 0;
     const wasAtBottom = !prevScroller || nearBottom(prevScroller);
     const prevTop = prevScroller ? prevScroller.scrollTop : 0;
     const active = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.draft : null;
@@ -1434,6 +1776,9 @@ function ChatApp(code, sess) {
     else if (v === "booth") html = vBooth();
     else if (v === "insights") html = vInsights();
     else if (v === "visitors" && isDirector()) html = vVisitors();
+    else if (v === "feed") html = vFeed();
+    else if (v === "comments") html = vComments();
+    else if (v.startsWith("post:")) html = vPost(v.slice(5));
     else if (v.startsWith("dm:")) html = vDM(v.slice(3));
     else if (v.startsWith("buy:")) html = vBuyer(v.slice(4));
     else if (v.startsWith("ginfo:")) html = vGroupInfo(v.slice(6));
@@ -1444,6 +1789,8 @@ function ChatApp(code, sess) {
     lastHtml = html;
     drawKeepingComposer(app, html, "form.composer", sameView);
     app.dataset.view = v;
+    if (!sameView) animateIn(app, navAnim); else if (listScroll) { const ls = $(".scroll", app); if (ls && !$("#scroller")) ls.scrollTop = listTop; }
+    navAnim = "";
     for (const el of $$("[data-draft]")) {
       const k = el.dataset.draft;
       if (el._bound) continue;
@@ -1468,7 +1815,7 @@ function ChatApp(code, sess) {
     updateBadges();
     if (isIOS() && !isStandalone()) {
       // iPhone keeps a separate sign-in for Home Screen apps, so the address carries the key while adding it.
-      const want = v === "me" && S.alerts !== "on";
+      const want = (v === "me" && S.alerts !== "on") || window.__keepKey;
       const has = new URLSearchParams(location.search).has("k");
       if (want && !has) history.replaceState(null, "", `/s/${code}?k=${token}#me`);
       else if (!want && has) history.replaceState(null, "", `/s/${code}${location.hash}`);
@@ -1480,11 +1827,24 @@ function ChatApp(code, sess) {
 
   // ----- events -----
   app.addEventListener("click", async (e) => {
-    const t = e.target.closest("[data-go],[data-tab],[data-act],[data-to],[data-status],[data-urgent],[data-profile],[data-gpick],[data-gadd],[data-rx]");
+    const t = e.target.closest("[data-go],[data-tab],[data-act],[data-to],[data-status],[data-urgent],[data-profile],[data-gpick],[data-gadd],[data-rx],[data-open-post],[data-c-del],[data-annvis]");
     if (!t) return;
+    if (t.dataset.openPost) return go("post:" + t.dataset.openPost);
+    if (t.dataset.annvis) { S.annVisitors = t.dataset.annvis === "1"; return render(); }
+    if (t.dataset.cDel) {
+      if (!confirm("Remove this comment?")) return;
+      const r = await api(`/show/${code}/comment/delete`, { method: "POST", token, body: { id: t.dataset.cDel } });
+      if (!r.ok) return toast(r.data.error || "Couldn't remove it.");
+      const [aid, pid] = view().slice(5).split(".");
+      return onComment({ removed: t.dataset.cDel, artist: aid, piece: pid });
+    }
     if (t.tagName === "A" && t.getAttribute("href") === "#") e.preventDefault();
     if (t.dataset.go) { e.preventDefault(); return go(t.dataset.go); }
-    if (t.dataset.tab) { navStack.length = 0; history.replaceState(null, "", "#" + t.dataset.tab); return render({ stick: true }); }
+    if (t.dataset.tab) {
+      // Tapping the tab you're on scrolls back to the top, like iOS.
+      if (view() === t.dataset.tab) { const sc = $(".scroll", app); if (sc && t.dataset.tab !== "group") sc.scrollTo({ top: 0, behavior: "smooth" }); return; }
+      navStack.length = 0; history.replaceState(null, "", "#" + t.dataset.tab); return render({ stick: true });
+    }
     if (t.dataset.profile) return go("p:" + t.dataset.profile);
     if (t.dataset.rx) return react(Number(t.dataset.rseq), t.dataset.rx);
     if (t.dataset.gpick) { const id = t.dataset.gpick, l = S.ng.picked; S.ng.picked = l.includes(id) ? l.filter((x) => x !== id) : [...l, id]; return render(); }
@@ -1522,8 +1882,13 @@ function ChatApp(code, sess) {
     }
     if (act === "unpin") { S.read.pin = Number(t.dataset.seq); saveRead(); return render(); }
     if (act === "alerts-dismiss") { S.read.alertsDismissed = true; saveRead(); return render(); }
-    if (act === "alerts-banner") { if (isIOS() && !isStandalone()) return go("me"); return turnOnAlerts(); }
-    if (act === "alerts-on") return turnOnAlerts();
+    if (act === "alerts-banner" || act === "alerts-on") return alertsNudge();
+    if (act === "install") return installSheet({ keyUrl: keyUrl() });
+    if (act === "dm-piece") {
+      const ch = dmCh(t.dataset.aid);
+      if (!S.draft["c:" + ch]) S.draft["c:" + ch] = t.dataset.title ? `About ${t.dataset.title}: ` : "";
+      return go("dm:" + t.dataset.aid);
+    }
     if (act === "test-alert") {
       const reg = await navigator.serviceWorker.ready;
       reg.showNotification("Show Chat", { body: "Alerts are working on this phone.", icon: "/icon-192.png", badge: "/badge-96.png" });
@@ -1601,6 +1966,7 @@ function ChatApp(code, sess) {
   app.addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target;
+    if (f.id === "c-form") return postComment();
     if (f.dataset.compose) {
       const ch = f.dataset.compose;
       const input = $("#compose-input");
@@ -1626,7 +1992,8 @@ function ChatApp(code, sess) {
       const body = $("#ann-msg").value.trim();
       if (!body) return;
       S.draft.ann = "";
-      queue({ channel: "ann", body, meta: { urgent: S.annUrgent } });
+      queue({ channel: "ann", body, meta: { urgent: S.annUrgent, visitors: S.annVisitors } });
+      if (S.annVisitors) toast("Sent to exhibitors and to visitors with show news on");
       return;
     }
     if (f.id === "me-form") {
@@ -1709,7 +2076,20 @@ function ChatApp(code, sess) {
     save();
   }
   reactGestures(app, { mine: (seq) => (S.reactions[seq] || {})[S.me.id] || "", toggle: react });
+  postTaps(app, { open: (k) => go("post:" + k), like: () => {} });
+  edgeSwipeBack(app, () => (parentOf(view()) !== view() && !tabs().some(([t]) => t === view()) ? goBack : null));
 
+  const keyUrl = () => `/s/${code}?k=${token}${location.hash}`;
+  function alertsNudge() {
+    const art = S.me.role === "artist";
+    alertsSheet({
+      title: "Never miss a buyer",
+      text: art ? "Get a buzz when a buyer messages you, someone comments on your work, or another artist sends a buyer your way." : "Get a buzz for direct messages, group chats and replies.",
+      preview: art ? { title: "Buyer message: Jordan", body: "Is the tall blue vase still available? Do you ship?" } : { title: S.show.name, body: "Maya Lindqvist: See you at load-in!" },
+      enable: async () => { const r = await ensurePush(code, token, { ask: true }); S.alerts = r.ok ? "on" : "off"; render(); return r; },
+      keyUrl: keyUrl(),
+    });
+  }
   async function turnOnAlerts() {
     const r = await ensurePush(code, token, { ask: true });
     S.alerts = r.ok ? "on" : "off";
@@ -1723,6 +2103,10 @@ function ChatApp(code, sess) {
   render({ stick: true });
   sync().then(() => { connect(); flush(); });
   if (S.alerts === "on") ensurePush(code, token).then((r) => { if (!r.ok && r.reason !== "offline") { S.alerts = "off"; render({ soft: true }); } });
+  // First open from the Home Screen: offer notifications once, while the phone is in hand.
+  if (S.alerts !== "on" && isStandalone() && !store.get("asc.nudged." + code, false) && pushSupported() && Notification.permission === "default") {
+    store.set("asc.nudged." + code, Date.now()); setTimeout(alertsNudge, 900);
+  }
 }
 
 // ---------- buyer page (from the QR card) ----------
@@ -1861,9 +2245,74 @@ async function Buyer(code, artistId) {
   addEventListener("online", () => { B.online = true; sendTries = 0; flush(); sync(); connect(); });
   addEventListener("offline", () => { B.online = false; render(); });
 
+  // The artist's page reads like an Instagram profile: photo, counts, bio, then their work.
   function head() {
-    const a = A();
-    return `<div class="artist-head">${avatar(a, "lg")}<div class="grow"><h3>${esc(a.name)}</h3><div class="md">${a.booth ? `<span class="booth">Booth ${esc(a.booth)}</span>` : ""}${esc([a.medium, B.show && B.show.name].filter(Boolean).join(" · "))}</div></div>${boothHeart()}${bFavBtn()}</div>`;
+    const a = A(), g = B.gallery || { booth: [], pieces: [] };
+    const nc = g.pieces.reduce((n, pc) => n + (cCount(pc.id) || 0), 0), sold = g.pieces.filter((x) => x.sold).length;
+    return `<div class="ig-head">${a.photo ? `<button type="button" class="profphoto" data-photo="${esc(imgUrl(code, a.photo))}" aria-label="Open photo">${avatar(a, "xl")}</button>` : avatar(a, "xl")}
+        <div class="ig-stats"><span><b>${g.pieces.length}</b><span>piece${g.pieces.length === 1 ? "" : "s"}</span></span><span><b>${nc}</b><span>comment${nc === 1 ? "" : "s"}</span></span><span><b>${a.booth ? esc(a.booth) : sold}</b><span>${a.booth ? "booth" : "sold"}</span></span></div></div>
+      <div class="ig-name"><h3>${esc(a.name)}</h3><div class="md">${esc([a.medium, B.show && B.show.name].filter(Boolean).join(" · "))}</div></div>
+      ${a.bio ? `<p class="ig-bio">${linkify(a.bio)}</p>` : ""}
+      <div class="ig-btns"><button type="button" class="btn small" data-focus-msg>Message</button>${a.instagram ? `<a class="btn small ghost" href="https://instagram.com/${encodeURIComponent(a.instagram)}" target="_blank" rel="noopener">@${esc(a.instagram)}</a>` : `<span class="btn small ghost" aria-hidden="true" style="visibility:hidden"></span>`}${boothHeart()}</div>`;
+  }
+  // Comment counts per piece come from the show's gallery feed.
+  let FEED = feedCache[code] || store.get("asc.feed." + code, null);
+  const cCount = (pid) => { const p = FEED && FEED.posts.find((x) => x.artist === artistId && x.piece.id === pid); return p ? p.comments : 0; };
+  loadFeed(code).then((d) => { if (d) { FEED = d; lastHtml = ""; render(); } });
+  const pctx = () => ({
+    me: sessions()[code] ? sessions()[code].id : (V.S.me || {}).id, mod: !!(sessions()[code] && sessions()[code].id === artistId), canLike: true,
+    liked: (aid, pid) => V.isFav(`p:${aid}:${pid}`), own: (id) => !!(sessions()[code] && sessions()[code].id === id),
+    dm: (a, pc) => `href="#" data-ask="${esc(pc.id)}"`, dmLabel: `Ask ${first()} about this`,
+  });
+  // Tap a piece: it opens as a post with its comments, in a sheet over the page.
+  function openPost(pid) {
+    const pc = pieceById(pid); if (!pc) return;
+    const ck = artistId + "/" + pid;
+    const draw = () => {
+      if (!SHEET || SHEET.pid !== pid) return;
+      const box = SHEET.el.querySelector(".postwrap");
+      if (box) box.innerHTML = postDetailHtml(code, A(), pc, commentCache[ck], pctx());
+    };
+    const needName = !sessions()[code] && !(V.S.me || {}).name;
+    const w = openSheet(`<div class="postwrap">${postDetailHtml(code, A(), pc, commentCache[ck], pctx())}</div>${commentForm({ needName })}`, { cls: "post-sheet", label: pc.title || "Piece" });
+    SHEET.pid = pid;
+    loadComments(code, artistId, pid).then(draw);
+    w.addEventListener("click", async (e) => {
+      const ask = e.target.closest("[data-ask]");
+      if (ask) { e.preventDefault(); closeSheet(); B.piece = ask.dataset.ask; render(); const box = $("#b-msg") || $("#b-input"); if (box) { box.focus(); box.scrollIntoView({ block: "center", behavior: "smooth" }); } return; }
+      const lk = e.target.closest("[data-like]");
+      if (lk) { likePiece(pid); return draw(); }
+      const del = e.target.closest("[data-c-del]");
+      if (del) {
+        if (!confirm("Remove this comment?")) return;
+        const tk = sessions()[code] ? sessions()[code].token : V.S.token;
+        const r = await api(`/show/${code}/comment/delete`, { method: "POST", token: tk, body: { id: del.dataset.cDel } });
+        if (!r.ok) return toast(r.data.error || "Couldn't remove it.");
+        commentCache[ck] = (commentCache[ck] || []).filter((c) => c.id !== del.dataset.cDel); draw();
+      }
+    });
+    w.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const el = w.querySelector("#c-input"), nm = w.querySelector("#c-name"), body = el.value.trim();
+      if (!body) return;
+      if (nm && !nm.value.trim()) { nm.focus(); return toast("Add your name so the artist knows who's commenting"); }
+      const t = sessions()[code] ? sessions()[code].token : await V.ensure();
+      if (!t) return toast("No signal right now. Try again when you're connected.");
+      const r = await api(`/show/${code}/comment`, { method: "POST", token: t, body: { id: uid(), artist: artistId, piece: pid, body, name: nm ? nm.value.trim() : "" } });
+      if (!r.ok) return toast(r.status === 0 ? "No signal right now. Try again when you're connected." : r.data.error || "Couldn't post that.");
+      if (nm) { V.S.me = { ...(V.S.me || {}), name: nm.value.trim() }; nm.remove(); }
+      el.value = "";
+      commentCache[ck] = [...(commentCache[ck] || []), r.data.comment];
+      const post = FEED && FEED.posts.find((x) => x.artist === artistId && x.piece.id === pid); if (post) post.comments++;
+      draw(); lastHtml = ""; render();
+      const sh = w.querySelector(".sheet"); if (sh) sh.scrollTop = sh.scrollHeight;
+    });
+  }
+  function likePiece(pid) {
+    const pc = pieceById(pid); if (!pc) return;
+    const hk = `p:${artistId}:${pc.id}`, on = !V.isFav(hk);
+    V.setFav({ type: "piece", artist: artistId, piece: pc.id, on }, { type: "piece", booth: boothN(), artist: { id: artistId, name: A().name, booth: A().booth }, piece: { id: pc.id, title: pc.title, price: pc.price, sold: pc.sold, img: pc.img, thumb: pc.thumb || pc.img } });
+    if (on) toast("Saved to your favorites");
   }
   function igButton() {
     const a = A();
@@ -1877,7 +2326,8 @@ async function Buyer(code, artistId) {
     const pcs = g.pieces.map((pc) => {
       const on = B.piece === pc.id, title = pc.title || "Untitled";
       const hk = `p:${artistId}:${pc.id}`, hon = V.isFav(hk);
-      return `<div class="pcard ${on ? "on" : ""} ${pc.sold ? "sold" : ""}"><div class="pimgwrap"><button type="button" class="pimg" data-photo="${esc(imgUrl(code, pc.img))}" aria-label="Open photo of ${esc(title)}"><img src="${esc(imgUrl(code, pc.thumb || pc.img))}" alt="${esc(title)}" loading="lazy">${pc.sold ? `<span class="soldtag">Sold</span>` : ""}</button><button type="button" class="heart ${hon ? "on" : ""}" data-bfav="${esc(pc.id)}" aria-pressed="${hon}" aria-label="${hon ? "Saved. Tap to remove" : "Save " + esc(title)}">${HEART(hon)}</button></div>
+      const nc = cCount(pc.id);
+      return `<div class="pcard ${on ? "on" : ""} ${pc.sold ? "sold" : ""}"><div class="pimgwrap"><button type="button" class="pimg" data-open-piece="${esc(pc.id)}" aria-label="Open ${esc(title)} and its comments"><img src="${esc(imgUrl(code, pc.thumb || pc.img))}" alt="${esc(title)}" loading="lazy">${pc.sold ? `<span class="soldtag">Sold</span>` : ""}${nc ? `<span class="ccount">${ICON.comment}${nc}</span>` : ""}</button><button type="button" class="heart ${hon ? "on" : ""}" data-bfav="${esc(pc.id)}" aria-pressed="${hon}" aria-label="${hon ? "Saved. Tap to remove" : "Save " + esc(title)}">${HEART(hon)}</button></div>
         <span class="pt">${esc(title)}</span>${pc.price || pc.note ? `<span class="pp">${esc([pc.price, pc.note].filter(Boolean).join(" · "))}</span>` : ""}
         <button type="button" class="btn small ${on ? "" : "ghost"}" data-piece="${esc(pc.id)}" aria-pressed="${on}">${on ? "Asking about this" : "Ask about this"}</button></div>`;
     }).join("");
@@ -1973,12 +2423,12 @@ async function Buyer(code, artistId) {
           ${galleryHtml(false)}
           ${thread()}
           ${needContact && s ? `<form class="oq" id="contact"><p class="label" style="color:var(--accent)">Get ${esc(first())}'s reply by text</p><input class="input" id="c-phone" type="tel" autocomplete="tel" placeholder="Your phone" maxlength="30"><input class="input" id="c-email" type="email" autocomplete="email" placeholder="Or your email" maxlength="120"><button class="btn small">Save</button></form>` : ""}
-          ${s && B.alerts !== "on" && pushSupported() ? `<button class="btn ghost small" id="b-alerts">Get a notification here when ${esc(first())} replies</button>` : ""}
+          ${s && B.alerts !== "on" && (pushSupported() || isIOS()) ? `<button class="btn ghost small" id="b-alerts">${ICON.bell} Get a notification when ${esc(first())} replies</button>` : ""}
           ${s ? carryOn() : ""}
           ${s ? `<button class="btn ghost small" id="b-save">Save this conversation (copy your private link)</button>` : ""}
         </div></div>
         ${B.piece ? `<div class="chipwrap">${pieceChip()}</div>` : ""}
-        <form class="composer" id="b-compose"><button class="photobtn" type="button" id="b-photo" aria-label="Send a photo">${PHOTO_ICON}</button><textarea class="input" rows="1" id="b-input" placeholder="Message ${esc(first())}" aria-label="Message"></textarea><button class="send" aria-label="Send">${ICON.send}</button></form>
+        <form class="composer" id="b-compose"><button class="photobtn" type="button" id="b-photo" aria-label="Send a photo">${PHOTO_ICON}</button><div class="pill"><textarea class="input" rows="1" id="b-input" placeholder="Message ${esc(first())}" aria-label="Message"></textarea><button class="send" aria-label="Send">${ICON.send}</button></div></form>
       </section>`;
     }
     if (html === lastHtml) return;
@@ -2041,6 +2491,9 @@ async function Buyer(code, artistId) {
     }
     const mv = e.target.closest("[data-move]");
     if (mv) return moveTo(mv.dataset.move);
+    const op = e.target.closest("[data-open-piece]");
+    if (op) return openPost(op.dataset.openPiece);
+    if (e.target.closest("[data-focus-msg]")) { const box = $("#b-msg") || $("#b-input"); if (box) { box.focus(); box.scrollIntoView({ block: "center", behavior: "smooth" }); } return; }
     const pk = e.target.closest("[data-piece]");
     if (pk) {
       B.piece = B.piece === pk.dataset.piece ? null : pk.dataset.piece;
@@ -2055,8 +2508,12 @@ async function Buyer(code, artistId) {
       B.outbox.push(takePiece({ id: uid(), body: "", photo })); saveOutbox(); render(); flush(); return;
     }
     if (e.target.id === "b-alerts") {
-      const r = await ensurePush(code, sess().token, { ask: true });
-      B.alerts = r.ok ? "on" : "off"; toast(r.ok ? "You'll get a notification when they reply" : alertsHelp(r.reason)); render();
+      alertsSheet({
+        title: `Know when ${first()} replies`, text: "Your phone buzzes when there's a reply, even with this page closed.",
+        preview: { title: `${A().name} replied`, body: "Yes it is! I ship anywhere in the US." },
+        enable: async () => { const r = await ensurePush(code, sess().token, { ask: true }); B.alerts = r.ok ? "on" : "off"; render(); return r; },
+        keyUrl: `/b/${code}/${artistId}?k=${sess().token}`,
+      });
     }
     if (e.target.id === "b-save") copyText(`${SITE}/b/${code}/${artistId}?k=${sess().token}`, "Private link copied. Save it to come back to this chat.");
   });
@@ -2173,11 +2630,11 @@ async function Visitor(code) {
   if (!V.S.via) { V.S.via = "show"; }
   const CK = "asc.vinfo." + code;
   const info = store.get(CK, {});
-  const I = { show: info.show || null, booths: info.booths || [], booth: info.boothCache || {}, online: true };
+  const I = { show: info.show || null, booths: info.booths || [], news: info.news || [], booth: info.boothCache || {}, online: true };
   let lastHtml = "";
   async function loadInfo() {
     const r = await api(`/show/${code}/visit/info`, { timeout: 10000 });
-    if (r.ok) { I.show = r.data.show; I.booths = r.data.booths; I.online = true; store.set(CK, { show: I.show, booths: I.booths, boothCache: I.booth }); }
+    if (r.ok) { I.show = r.data.show; I.booths = r.data.booths; I.news = r.data.news || []; I.online = true; store.set(CK, { show: I.show, booths: I.booths, news: I.news, boothCache: I.booth }); }
     else { I.online = false; if (r.status === 404) I.missing = true; }
     return r;
   }
@@ -2208,9 +2665,76 @@ async function Visitor(code) {
     render();
   }
 
+  const fav = () => `<a class="favbtn" href="#saved" data-vgo="saved" aria-label="Your favorites, ${count()} saved">${HEART(count() > 0)}<span>${count()}</span></a>`;
   function bar(title, sub, back) {
-    return `<div class="appbar">${back ? `<a class="iconbtn" href="#${back === "home" ? "" : back}" data-vgo="${back === "home" ? "" : back}" aria-label="Back">${ICON.back}</a>` : ""}<div class="grow"><h2>${title}</h2>${sub ? `<div class="sub">${sub}</div>` : ""}</div>
-      <a class="favbtn" href="#saved" data-vgo="saved" aria-label="Your favorites, ${count()} saved">${HEART(count() > 0)}<span>${count()}</span></a></div>`;
+    if (!back) return `<div class="appbar large"><div class="grow"><div class="sub">${sub}</div><h2>${title}</h2></div>${fav()}</div>`;
+    const label = { home: "Show", saved: "Saved", feed: "Gallery" }[back] || "Back";
+    return `<div class="appbar nav"><a class="backbtn" href="#${back === "home" ? "" : back}" data-vgo="${back === "home" ? "" : back}" aria-label="Back">${ICON.back}<span>${label}</span></a><div class="grow"><h2>${title}</h2>${sub ? `<div class="sub">${sub}</div>` : ""}</div><div class="navx">${fav()}</div></div>`;
+  }
+  const vtabs = (cur) => tabBar([["home", "Show", 0], ["feed", "Gallery", 0], ["saved", "Saved", 0]], cur, "data-vtab");
+  // Who comments: an exhibitor signed in on this phone comments as themselves; everyone else as a visitor.
+  const memberSess = () => sessions()[code];
+  const vctx = () => ({
+    me: memberSess() ? memberSess().id : (V.S.me || {}).id, mod: false, canLike: !memberSess(),
+    liked: (aid, pid) => V.isFav(`p:${aid}:${pid}`), own: (id) => !!memberSess() && memberSess().id === id,
+    dm: (a, pc) => `href="${esc(artistLink(a, pc.id))}"`, dmLabel: "",
+  });
+  let FEED = feedCache[code] || store.get("asc.feed." + code, null), feedAt = 0;
+  function ensureFeed(force) { if (!force && FEED && Date.now() - feedAt < 30000) return; feedAt = Date.now(); loadFeed(code).then((d) => { if (d) { FEED = d; lastHtml = ""; render(); } }); }
+  function vFeed() {
+    ensureFeed();
+    return `<section class="screen root">${bar("Gallery", esc(I.show.name))}<div class="scroll">${feedHtml(code, FEED, vctx())}</div>${vtabs("feed")}</section>`;
+  }
+  function postOf(key) {
+    const [aid, pid] = key.split(".");
+    const p = FEED && FEED.posts.find((x) => x.artist === aid && x.piece.id === pid);
+    return { aid, pid, a: FEED && FEED.artists[aid], pc: p && p.piece };
+  }
+  function vPost(key) {
+    const { aid, pid, a, pc } = postOf(key);
+    if (!a || !pc) { ensureFeed(true); return `<section class="screen">${bar("Gallery", "", "feed")}<div class="empty"><p>${FEED ? "That piece isn't listed any more." : "Opening…"}</p></div></section>`; }
+    const ck = aid + "/" + pid;
+    if (!(ck in commentCache)) { commentCache[ck] = null; loadComments(code, aid, pid).then(() => { lastHtml = ""; render(); }); }
+    const needName = !memberSess() && !(V.S.me || {}).name;
+    return `<section class="screen">${bar(esc(pc.title || "Untitled"), esc(a.name), "feed")}<div class="scroll">${postDetailHtml(code, a, pc, commentCache[ck], vctx())}</div>${commentForm({ needName })}</section>`;
+  }
+  function toggleLike(key, only) {
+    const { aid, pid, a, pc } = postOf(key);
+    if (!a || !pc || memberSess()) return;
+    const k = `p:${aid}:${pid}`, on = !V.isFav(k);
+    if (only && !on) return;
+    V.setFav({ type: "piece", artist: aid, piece: pid, on }, { type: "piece", booth: normBooth(a.booth), artist: { id: aid, name: a.name, booth: a.booth }, piece: { id: pc.id, title: pc.title, price: pc.price, sold: pc.sold, img: pc.img, thumb: pc.thumb || pc.img } });
+    if (on) toast("Liked and saved to your favorites");
+  }
+  async function postComment() {
+    const key = view().slice(2), [aid, pid] = key.split(".");
+    const el = $("#c-input"), body = el ? el.value.trim() : "", nm = $("#c-name");
+    if (!body) return;
+    if (nm && !nm.value.trim()) { nm.focus(); return toast("Add your name so the artist knows who's commenting"); }
+    const t = memberSess() ? memberSess().token : await V.ensure();
+    if (!t) return toast("No signal right now. Try again when you're connected.");
+    const r = await api(`/show/${code}/comment`, { method: "POST", token: t, body: { id: uid(), artist: aid, piece: pid, body, name: nm ? nm.value.trim() : "" } });
+    if (!r.ok) return toast(r.status === 0 ? "No signal right now. Try again when you're connected." : r.data.error || "Couldn't post that.");
+    if (nm && !memberSess()) { V.S.me = { ...(V.S.me || {}), name: nm.value.trim() }; }
+    el.value = "";
+    const ck = aid + "/" + pid; commentCache[ck] = [...(commentCache[ck] || []), r.data.comment];
+    const post = FEED && FEED.posts.find((x) => x.artist === aid && x.piece.id === pid);
+    if (post) { post.comments++; post.recent = [...(post.recent || []), r.data.comment].slice(-2); }
+    lastHtml = ""; render();
+    const sc = $(".scroll", app); if (sc) sc.scrollTop = sc.scrollHeight;
+    if (!memberSess() && pushSupported() && Notification.permission === "default" && !store.get("asc.vnudge." + code, 0)) {
+      store.set("asc.vnudge." + code, Date.now());
+      setTimeout(() => newsSheet(`Get a notification when ${(postOf(key).a || {}).name || "the artist"} replies`), 600);
+    }
+  }
+  function newsSheet(title) {
+    alertsSheet({
+      title: title || "Get show news",
+      text: "A buzz when an artist replies to you, and news from the show like talks and last-day deals. Nothing else.",
+      preview: { title: I.show.name, body: "Live painting at 4pm by the entrance!" },
+      enable: async () => { const t = await V.ensure(); if (!t) return { ok: false, reason: "offline" }; const r = await ensurePush(code, t, { ask: true }); if (r.ok) { store.set("asc.vpush." + code, 1); render(); } return r; },
+      keyUrl: V.S.token ? `/v/${code}?k=${V.S.token}${location.hash}` : "",
+    });
   }
   function showSub() { return esc([I.show.venue, I.show.dates].filter(Boolean).join(" · ")); }
   function recapCard() {
@@ -2218,10 +2742,18 @@ async function Visitor(code) {
     if (me.email || me.phone || !count()) return "";
     return `<a class="card tint recapcard" href="#me" data-vgo="me"><b>Get your favorites after the fair</b><span class="small">Add your email and you'll get one email with everything you saved, with prices and a button to message each artist.</span></a>`;
   }
+  function newsHtml() {
+    const n = I.news || [];
+    const pushOn = pushSupported() && Notification.permission === "granted" && store.get("asc.vpush." + code, 0);
+    return `${n.length ? `<div class="news" id="news"><p class="label">From the show</p>${n.slice(0, 3).map((x) => `<div class="newsitem ${x.urgent ? "urgent" : ""}"><span class="small">${esc(fmtDay(x.ts))} ${esc(fmtTime(x.ts))}</span><div class="tx">${linkify(x.body)}</div></div>`).join("")}</div>` : ""}
+      ${pushOn ? "" : `<button type="button" class="galrow" data-vnews><span class="bi" aria-hidden="true">${ICON.bell}</span><span class="grow"><b>Get show news</b><span class="small">A notification when artists reply to you, and news from ${esc(I.show.name)}</span></span><span aria-hidden="true">›</span></button>`}`;
+  }
   function vHome() {
     const recent = favs().filter(thumbSrc).slice(-6).reverse();
-    return `<section class="screen">${bar(esc(I.show.name), showSub())}
+    return `<section class="screen root grouped">${bar(esc(I.show.name), showSub() || "Show guide")}
       <div class="scroll"><div class="pad">
+        ${newsHtml()}
+        ${FEED && FEED.posts.length ? `<a class="card favsum" href="#feed" data-vgo="feed"><span class="grow"><b>Gallery</b><span class="small">${FEED.posts.length} piece${FEED.posts.length === 1 ? "" : "s"} from the artists. Like, comment, or message the artist.</span></span><span class="favthumbs">${FEED.posts.slice(0, 4).map((p) => `<img src="${esc(imgUrl(code, p.piece.thumb || p.piece.img))}" alt="">`).join("")}</span><span aria-hidden="true">›</span></a>` : ""}
         <form class="card boothform" id="v-booth"><label class="label" for="v-b">Go to a booth</label>
           <div class="boothrow"><input class="input code" id="v-b" maxlength="14" autocomplete="off" autocapitalize="characters" inputmode="text" placeholder="BOOTH #" required><button class="btn">Go</button></div>
           <p class="hint">Or scan the QR code at a booth with your phone's camera. Tap ${HEART(false)} on anything you like to save it.</p></form>
@@ -2229,8 +2761,8 @@ async function Visitor(code) {
         ${count() ? `<a class="card favsum" href="#saved" data-vgo="saved"><span class="grow"><b>Your favorites</b><span class="small">${count()} saved</span></span>${recent.length ? `<span class="favthumbs">${recent.map((f) => `<img src="${esc(thumbSrc(f))}" alt="">`).join("")}</span>` : ""}<span aria-hidden="true">›</span></a>` : ""}
         ${recapCard()}
         ${I.booths.length ? `<div><p class="label" style="margin-bottom:6px">Booths with photos and messaging</p>${I.booths.map((b) => `<a class="person" href="#b=${esc(b.n)}" data-vgo="b=${esc(b.n)}" style="text-decoration:none;color:inherit">${b.cover ? `<img class="cover" src="${esc(imgUrl(code, b.cover))}" alt="" loading="lazy">` : avatar(b)}<span class="who"><span class="nm">${esc(b.name)} <span class="booth">${esc(b.booth)}</span></span>${b.medium ? `<span class="md">${esc(b.medium)}</span>` : ""}</span>${V.isFav("b:" + b.n) || favs().some((f) => f.booth === b.n) ? `<span class="hearted">${HEART(true)}</span>` : ""}</a>`).join("")}</div>` : ""}
-        <p class="small" style="text-align:center">No account or app needed. Your favorites stay on this phone.</p>
-      </div></div></section>`;
+        <p class="small" style="text-align:center">No account or app needed. Your favorites stay on this phone.${isStandalone() ? "" : ` <a href="#" data-vinstall>Add to Home Screen</a>`}</p>
+      </div></div>${vtabs("home")}</section>`;
   }
   function heartBtn(k, attrs, label) {
     const on = V.isFav(k);
@@ -2296,12 +2828,12 @@ async function Visitor(code) {
       return `<div class="favgroup"><div class="favhead"><a href="#b=${esc(n)}" data-vgo="b=${esc(n)}" class="grow" style="color:inherit;text-decoration:none"><b>${esc(a ? a.name : "Booth " + n)}</b> <span class="booth">${esc(a && a.booth ? a.booth : n)}</span>${!a ? `<span class="small"> Not on Show Chat yet</span>` : ""}${bf && bf.note ? `<span class="small"> · ${esc(bf.note)}</span>` : ""}</a>${a ? `<a class="btn small ghost" href="${esc(artistLink(a))}">Message</a>` : ""}</div>
         ${items ? `<div class="favgrid">${items}</div>` : `<p class="small">You saved this booth.</p>`}</div>`;
     }).join("");
-    return `<section class="screen">${bar("Your favorites", esc(I.show.name), "home")}
+    return `<section class="screen root grouped">${bar("Your favorites", esc(I.show.name))}
       <div class="scroll"><div class="pad">
         ${recapCard()}
         ${count() ? body : `<div class="empty"><h3>Nothing saved yet</h3><p>Tap ${HEART(false)} on a piece or a booth and it shows up here.</p><a class="btn small" href="#" data-vgo="">Go to a booth</a></div>`}
         ${count() && (V.S.me || {}).email ? `<p class="small">${(V.S.me || {}).recap ? `After the fair you'll get these at ${esc(V.S.me.email)}.` : ""} <a href="#me" data-vgo="me">Change</a></p>` : ""}
-      </div></div></section>`;
+      </div></div>${vtabs("saved")}</section>`;
   }
   function vMe() {
     const me = V.S.me || {};
@@ -2321,6 +2853,7 @@ async function Visitor(code) {
       </form></div></section>`;
   }
 
+  let prevV = view();
   function render() {
     const v = view();
     const keep = {}; for (const el of $$("input,textarea", app)) if (el.id && el.type !== "checkbox") keep[el.id] = el.value;
@@ -2330,10 +2863,16 @@ async function Visitor(code) {
     if (v.startsWith("b=")) html = vBooth(normBooth(v.slice(2)));
     else if (v === "saved") html = vSaved();
     else if (v === "me") html = vMe();
+    else if (v === "feed") html = vFeed();
+    else if (v.startsWith("p=")) html = vPost(v.slice(2));
     else html = vHome();
     if (html === lastHtml) return;
     const same = app.dataset.vview === v;
+    const ckeep = same && $("#c-input") ? { v: $("#c-input").value, n: $("#c-name") && $("#c-name").value } : null;
     lastHtml = html; app.innerHTML = html; app.dataset.vview = v;
+    if (!same) { const root = ["", "home", "feed", "saved"]; animateIn(app, root.includes(v) && root.includes(prevV) ? "" : root.includes(v) ? "pop" : "push"); }
+    prevV = v;
+    if (ckeep) { const ci = $("#c-input"); if (ci) ci.value = ckeep.v; const cn = $("#c-name"); if (cn && ckeep.n) cn.value = ckeep.n; }
     if (same) { for (const [id, val] of Object.entries(keep)) { const el = document.getElementById(id); if (el) el.value = val; } const s2 = $(".scroll", app); if (s2) s2.scrollTop = top; if (active) { const el = document.getElementById(active); if (el) el.focus(); } }
   }
   V.on(render);
@@ -2341,8 +2880,24 @@ async function Visitor(code) {
   addEventListener("online", () => { loadInfo().then(render); });
 
   app.addEventListener("click", async (e) => {
-    const t = e.target.closest("[data-vgo],[data-fav-booth],[data-fav-piece],[data-unfav],[data-unsnap],[data-snap],[data-vcopy]");
+    const t = e.target.closest("[data-vgo],[data-fav-booth],[data-fav-piece],[data-unfav],[data-unsnap],[data-snap],[data-vcopy],[data-vtab],[data-like],[data-open-post],[data-c-del],[data-vnews],[data-vinstall]");
     if (!t) return;
+    if (t.dataset.vtab) { const to = t.dataset.vtab === "home" ? "" : t.dataset.vtab; if (view() === to || (to === "" && view() === "home")) { const sc = $(".scroll", app); if (sc) sc.scrollTo({ top: 0, behavior: "smooth" }); return; } history.replaceState(null, "", location.pathname + location.search + (to ? "#" + to : "")); return render(); }
+    if (t.dataset.like) return toggleLike(t.dataset.like);
+    if (t.dataset.openPost) return go("p=" + t.dataset.openPost);
+    if (t.dataset.vnews !== undefined) return newsSheet();
+    if (t.dataset.vinstall !== undefined) { e.preventDefault(); return installSheet({ keyUrl: V.S.token ? `/v/${code}?k=${V.S.token}` : "" }); }
+    if (t.dataset.cDel) {
+      if (!confirm("Remove this comment?")) return;
+      const tk = memberSess() ? memberSess().token : V.S.token;
+      const r = await api(`/show/${code}/comment/delete`, { method: "POST", token: tk, body: { id: t.dataset.cDel } });
+      if (!r.ok) return toast(r.data.error || "Couldn't remove it.");
+      const [aid, pid] = view().slice(2).split(".");
+      const ck = aid + "/" + pid; if (commentCache[ck]) commentCache[ck] = commentCache[ck].filter((c) => c.id !== t.dataset.cDel);
+      const post = FEED && FEED.posts.find((x) => x.artist === aid && x.piece.id === pid);
+      if (post) { post.comments = Math.max(0, post.comments - 1); post.recent = (post.recent || []).filter((c) => c.id !== t.dataset.cDel); }
+      lastHtml = ""; return render();
+    }
     if (t.dataset.vgo !== undefined) { e.preventDefault(); if (t.dataset.vgo.startsWith("b=")) V.S.lastVia = view() === "saved" ? "fav" : "list"; return go(t.dataset.vgo); }
     if (t.dataset.favBooth) {
       const n = t.dataset.favBooth, d = I.booth[n] || {}, a = d.artist;
@@ -2382,8 +2937,11 @@ async function Visitor(code) {
     clearTimeout(noteTimer);
     noteTimer = setTimeout(() => V.setFav({ type: "booth", booth: n, note: val, on: true }, { type: "booth", booth: n, note: val }), 700);
   });
+  postTaps(app, { open: (k) => go("p=" + k), like: (k) => toggleLike(k, true) });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && view().startsWith("p=")) { const [aid, pid] = view().slice(2).split("."); loadComments(code, aid, pid).then(() => { lastHtml = ""; render(); }); } });
   app.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (e.target.id === "c-form") return postComment();
     if (e.target.id === "v-booth") {
       const n = normBooth($("#v-b").value); if (!n) return;
       V.S.lastVia = "booth"; if (I.booth[n]) I.booth[n].fresh = false;
@@ -2398,6 +2956,7 @@ async function Visitor(code) {
     }
   });
   render();
+  ensureFeed();
   if (V.S.token) V.sync(); else V.ensure("show");
   V.flush();
 }
