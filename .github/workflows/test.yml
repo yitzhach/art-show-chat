@@ -1,0 +1,58 @@
+name: Tests
+
+# Runs the test suites against a local Worker on every pull request and
+# every push to main. Cloudflare deploys main on its own, so this check is
+# what tells you a change is safe before it is merged.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Start wrangler dev
+        run: |
+          npx wrangler dev --port 8787 --ip 127.0.0.1 > wrangler.log 2>&1 &
+          for i in $(seq 1 90); do
+            if curl -s -o /dev/null http://127.0.0.1:8787/; then
+              echo "Worker is up after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Worker did not start within 90s"
+          cat wrangler.log
+          exit 1
+
+      - name: npm test
+        run: npm test
+
+      - name: Email checks
+        # Starts its own Worker on another port with a mock email server.
+        run: npm run test:mail
+
+      - name: Show wrangler log
+        if: failure()
+        run: cat wrangler.log || true
