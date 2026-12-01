@@ -91,7 +91,7 @@ ok(a.document.querySelectorAll(".lead").length === 1 && a.document.querySelector
 const dStore = JSON.stringify({ [code]: { token: dir.token, id: dir.me.id, name: "Isaac", role: "director", showName: "Red Dot Miami" } });
 let d = browser(`/s/${code}#visitors`, { "asc.sessions": dStore }); await sleep(1500);
 ok(text(d).includes("visitors in the app") && text(d).includes("Unclaimed booths") && text(d).includes("F7"), "director's Visitors tab shows totals and the unclaimed booth");
-ok(text(d).includes("Recap emails are off until email is set up"), "the recap is shown as off");
+ok(text(d).includes("After the show") && text(d).includes("Email is off until a sender is set up"), "the after-show emails are shown as off until email is set up");
 ok(!text(d).includes("$1,800") && !text(d).includes("pat@example.com"), "the director sees no prices and no contact the visitor didn't share with the show");
 let cc = browser(`/s/${code}/cards?claim=F7`, { "asc.sessions": dStore }); await sleep(1200);
 ok(cc.document.querySelectorAll(".qrcard svg").length === 1 && text(cc).includes("1 visitor saved your work") && text(cc).includes("Scan to claim your booth"), "claim card shows how many visitors saved the booth");

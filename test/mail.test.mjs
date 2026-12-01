@@ -13,7 +13,7 @@ const mock = http.createServer((req, res) => {
 }).listen(MOCK, "127.0.0.1");
 
 function startWorker(vars) {
-  const args = ["wrangler", "dev", "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", `/tmp/asc-mail-${Date.now()}`];
+  const args = ["wrangler", "dev", "--local", "--var", "AI_SCREEN:off", "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", `/tmp/asc-mail-${Date.now()}`];
   for (const [k, v] of Object.entries(vars)) args.push("--var", `${k}:${v}`);
   const p = spawn("npx", args, { stdio: ["ignore", "pipe", "pipe"], detached: true });
   return new Promise((resolve, reject) => {
@@ -60,7 +60,46 @@ async function scenario(vars, label, check) {
     const recap1 = await j(`/api/show/${show}/recap/send`, { method: "POST", t: c.data.token });
     const recap2 = await j(`/api/show/${show}/recap/send`, { method: "POST", t: c.data.token });
     const recapMail = sent.slice(before);
-    await check({ info: info.data, afterStart, afterReply, all: sent.slice(), recap1, recap2, recapMail });
+    // Follow: a visitor follows Maya with just an email, then taps Follow again. One welcome email at most.
+    const fv = (await j(`/api/show/${show}/visitor/start`, { method: "POST", body: {} })).data;
+    const beforeFollow = sent.length;
+    const follow1 = await j(`/api/show/${show}/visitor/follow`, { method: "POST", t: fv.token, body: { artist: a.data.me.id, email: "fan@example.com", name: "Fan" } });
+    await j(`/api/show/${show}/visitor/follow`, { method: "POST", t: fv.token, body: { artist: a.data.me.id, on: false } });
+    await j(`/api/show/${show}/visitor/follow`, { method: "POST", t: fv.token, body: { artist: a.data.me.id } });
+    await wait(600);
+    const followMail = sent.slice(beforeFollow);
+    // Ask to hold: the artist (no app alerts) gets an email; the visitor gets the answer by email.
+    const beforeHold = sent.length;
+    const hv = (await j(`/api/show/${show}/visitor/start`, { method: "POST", body: {} })).data;
+    const hr = await j(`/api/show/${show}/visitor/hold`, { method: "POST", t: hv.token, body: { artist: a.data.me.id, piece: "pvase00001", name: "Kim", email: "kim@example.com", note: "Back at 3" } });
+    await j(`/api/show/${show}/hold/decide`, { method: "POST", t: a.data.token, body: { id: hr.data.hold.id, do: "hold", hours: 24 } });
+    await wait(600);
+    const holdMail = sent.slice(beforeHold);
+    // After the show: the last day was three days ago, so setting it schedules the follow-up right away.
+    const beforeFu = sent.length;
+    const ends = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10);
+    const setEnds = await j(`/api/show/${show}/show`, { method: "POST", t: c.data.token, body: { ends, tz: "America/New_York", autoFollowup: true } });
+    await wait(4000);
+    const fuData = (await j(`/api/show/${show}/data`, { t: c.data.token })).data;
+    const fuAgain = await j(`/api/show/${show}/followup/send`, { method: "POST", t: c.data.token });
+    await wait(400);
+    const fuMail = sent.slice(beforeFu);
+    // Collector letter: one confirmed sign-up who follows Maya, one who never confirmed, Maya's news, then the director sends.
+    const beforeLetter = sent.length;
+    const lv = (await j(`/api/show/${show}/visitor/start`, { method: "POST", body: {} })).data;
+    await j(`/api/show/${show}/visitor/follow`, { method: "POST", t: lv.token, body: { artist: a.data.me.id, email: "collector@example.com", letter: true } });
+    const qv = (await j(`/api/show/${show}/visitor/start`, { method: "POST", body: {} })).data;
+    await j(`/api/show/${show}/visitor/fav`, { method: "POST", t: qv.token, body: { type: "piece", artist: a.data.me.id, piece: "pvase00001" } });
+    await j(`/api/show/${show}/visitor/me`, { method: "POST", t: qv.token, body: { email: "quiet@example.com", letter: true } });
+    await wait(500);
+    const signupMail = sent.slice(beforeLetter);
+    await j(`/api/show/${show}/visitor/confirm`, { method: "POST", t: lv.token });
+    await j(`/api/show/${show}/news`, { method: "POST", t: a.data.token, body: { text: "A new cobalt series this winter.", pieces: ["pvase00001"] } });
+    const beforeSend = sent.length;
+    const letter1 = await j(`/api/show/${show}/letter/send`, { method: "POST", t: c.data.token, body: { note: "Hello from Miami!" } });
+    const letter2 = await j(`/api/show/${show}/letter/send`, { method: "POST", t: c.data.token, body: {} });
+    const letterMail = sent.slice(beforeSend);
+    await check({ signupMail, letter1, letter2, letterMail, setEnds, fuData, fuAgain, fuMail,  info: info.data, afterStart, afterReply, all: sent.slice(), recap1, recap2, recapMail, follow1, followMail, holdMail });
   } finally {
     try { process.kill(-w.pid); } catch { w.kill(); }
     await wait(800);
@@ -80,11 +119,14 @@ await scenario({ OWNER_EMAIL: "owner@example.com" }, "owner only", async ({ info
   ok(!!mv && /Yes it is!/.test(mv.text), "text-me email carries the whole conversation");
   ok(all.every((m) => m.auth === "Bearer re_test"), "uses the API key");
 });
-await scenario({ OWNER_EMAIL: "owner@example.com" }, "recap off", async ({ recap1, recapMail }) => {
+await scenario({ OWNER_EMAIL: "owner@example.com" }, "recap off", async ({ recap1, recapMail, follow1, followMail, holdMail, fuData, fuMail, fuAgain }) => {
   ok(recap1.status === 409 && recapMail.length === 0, "with only the owner email set up, recap emails stay off and nothing is sent");
+  ok(follow1.status === 200 && followMail.length === 0, "following works with email off, and no welcome email is sent");
+  ok(holdMail.length === 0, "hold requests send no email without a verified sender");
+  ok(fuMail.length === 0 && fuData.followup.sentAt === 0 && fuAgain.status === 409, "without a verified sender, the after-show emails aren't scheduled or sent");
 });
 
-await scenario({ MAIL_FROM: "Show Chat <chat@example.com>" }, "full", async ({ info, afterStart, afterReply, recap1, recap2, recapMail }) => {
+await scenario({ MAIL_FROM: "Show Chat <chat@example.com>" }, "full", async ({ info, afterStart, afterReply, recap1, recap2, recapMail, follow1, followMail, holdMail, setEnds, fuData, fuMail, fuAgain, signupMail, letter1, letter2, letterMail }) => {
   ok(info.show.mail === true, "with a verified sender, the app knows email is on");
   const confirm = afterStart.find((m) => m.to[0] === "pat@example.com");
   ok(!!confirm && /\/b\/.+\?k=/.test(confirm.text), "buyer gets a confirmation with their private link");
@@ -97,6 +139,32 @@ await scenario({ MAIL_FROM: "Show Chat <chat@example.com>" }, "full", async ({ i
   const r = recapMail.find((m) => m.to[0] === "visitor@example.com");
   ok(recap1.status === 200 && recap1.data.sent === 1 && !!r && /Tall blue vase · \$1,800/.test(r.text) && /\/v\/.+\?k=.+#saved/.test(r.text), "with email set up, the director's send emails the visitor's favorites with prices and a link back");
   ok(recap2.data.sent === 0 && recapMail.filter((m) => m.to[0] === "visitor@example.com").length === 1, "each visitor gets the recap only once");
+  const w = followMail.filter((m) => m.to[0] === "fan@example.com");
+  ok(follow1.status === 200 && w.length === 1, "following an artist sends one welcome email, even after unfollowing and following again");
+  ok(!!w[0] && /You're following Maya Lin/.test(w[0].subject) && /\/v\/.+\?k=.+&confirm=1/.test(w[0].text), "the welcome email has a confirm link that opens the visitor's favorites");
+  ok(!!w[0] && /stop following any time/i.test(w[0].text) && /wasn't you/.test(w[0].text), "the welcome email says how to stop and what to do if it wasn't them");
+  const ha = holdMail.find((m) => m.to[0] === "maya@example.com");
+  ok(!!ha && /Hold request: Tall blue vase/.test(ha.subject) && /Kim asked you to hold/.test(ha.text) && /Back at 3/.test(ha.text), "an artist without app alerts gets the hold request by email, with the note");
+  const hk = holdMail.find((m) => m.to[0] === "kim@example.com");
+  const fw = signupMail.find((m) => m.to[0] === "collector@example.com");
+  ok(!!fw && /collector letter/.test(fw.text) && /Confirming turns it on/.test(fw.text), "signing up from the Follow sheet: the one welcome email also confirms the letter");
+  const qc = signupMail.find((m) => m.to[0] === "quiet@example.com");
+  ok(!!qc && /Confirm your Red Dot Test collector letter/.test(qc.subject) && /never more than once every three months/.test(qc.text), "signing up from settings sends a confirm email that says how often");
+  const lm = letterMail.filter((m) => m.to[0] === "collector@example.com");
+  ok(letter1.status === 200 && letter1.data.sent === 1 && lm.length === 1, "the director's send reaches the confirmed collector");
+  ok(!!lm[0] && /New work from Maya Lin/.test(lm[0].subject) && /Hello from Miami!/.test(lm[0].text) && /cobalt series/.test(lm[0].text), "with the director's note and Maya's news");
+  ok(!!lm[0] && lm[0].headers && /^<https?:.+\/letter\/off\?v=.+>$/.test(lm[0].headers["List-Unsubscribe"]) && lm[0].headers["List-Unsubscribe-Post"] === "List-Unsubscribe=One-Click", "and the one-click unsubscribe headers mail apps show");
+  ok(!letterMail.some((m) => m.to[0] === "quiet@example.com"), "someone who never confirmed gets nothing");
+  ok(letter2.status === 409 && /next one can go out/.test(letter2.data.error), "a second letter is refused until three months have passed");
+  ok(setEnds.data.show.ends && setEnds.data.show.autoFollowup === true, "the director sets the last day of the show");
+  const list = fuMail.find((m) => m.to[0] === "maya@example.com" && /follow-up list/.test(m.subject));
+  ok(!!list && fuData.followup.sentAt > 0, "the morning after the last day, the follow-up goes out by itself");
+  ok(!!list && /Fan/.test(list.text) && /Follows you/.test(list.text) && /fan@example.com/.test(list.text), "Maya's list has her follower");
+  ok(!!list && /Kim/.test(list.text) && /Asked to hold Tall blue vase/.test(list.text), "and the person who asked to hold the vase");
+  ok(!!list && /Pat/.test(list.text) && /Messaged you from your QR card/.test(list.text) && /pat@example.com/.test(list.text), "and the buyer who messaged from her QR card");
+  ok(!!list && !/visitor@example.com/.test(list.text), "visitors who only saved work, without saying yes to artists, aren't on it");
+  ok(fuAgain.status === 200 && fuMail.filter((m) => /follow-up list/.test(m.subject)).length === 1, "pressing Send now afterwards doesn't send the artist list twice");
+  ok(!!hk && /Maya Lin is holding Tall blue vase for you/.test(hk.subject) && hk.reply_to === "maya@example.com" && /\/v\/.+\?k=.+#saved/.test(hk.text), "the visitor gets the answer by email, can reply to the artist, and has a link back");
 });
 
 mock.close();
