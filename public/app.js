@@ -1747,14 +1747,14 @@ function ChatApp(code, sess) {
   function vHolds() {
     const i = S.ins;
     if (!i) { loadIns(); return `<section class="screen">${subBar("Hold requests", esc(S.show.name))}<div class="boot">Loading…</div></section>`; }
-    const word = { asked: "Asked", held: "On hold", declined: "Declined", released: "Released", lapsed: "Hold ended", sold: "Sold" };
+    const word = { asked: "Waiting for you", held: "On hold", declined: "Declined", released: "Released", lapsed: "Hold ended", sold: "Sold" };
     const row = (h) => {
       const fn = h.name ? h.name.split(/\s+/)[0] : "";
       const hi = `Hi${fn ? " " + fn : ""}, it's ${S.me.name} from ${S.show.name}, about ${h.title}.`;
       const acts = h.status === "asked" ? `<button type="button" class="btn small" data-act="hold" data-id="${esc(h.id)}" data-do="hold" data-hours="24">Hold 24 hours</button><button type="button" class="btn small ghost" data-act="hold" data-id="${esc(h.id)}" data-do="hold" data-hours="48">48 hours</button><button type="button" class="btn small ghost" data-act="hold" data-id="${esc(h.id)}" data-do="decline">Can't hold</button>`
         : h.status === "held" ? `<button type="button" class="btn small" data-act="hold" data-id="${esc(h.id)}" data-do="sold">Mark sold</button><button type="button" class="btn small ghost" data-act="hold" data-id="${esc(h.id)}" data-do="hold" data-hours="24">Extend 24 hours</button><button type="button" class="btn small ghost" data-act="hold" data-id="${esc(h.id)}" data-do="release">Release</button>` : "";
       const reach = `${h.phone ? `<a class="btn small ghost" href="${esc(smsHref(h.phone, hi))}">Text</a>` : ""}${h.email ? `<a class="btn small ghost" href="${esc(mailHref(h.email, `${h.title}, from ${S.me.name}`, `${hi}\n\n${S.me.name}`))}">Email</a>` : ""}`;
-      return `<div class="card holdcard"><div class="insrow"><span class="grow"><b>${esc(h.title)}</b><span class="small">${esc(h.name)} · ${esc(word[h.status] || h.status)}${h.status === "held" ? ` until ${esc(holdWhen(h.until))}` : ""} · asked ${esc(fmtShort(h.created))}</span>${h.note ? `<span class="small">"${esc(h.note)}"</span>` : ""}</span></div>
+      return `<div class="card holdcard"><div class="holdhead"><b>${esc(h.title)}</b><span class="small">${esc(h.name)} · ${esc(word[h.status] || h.status)}${h.status === "held" ? ` until ${esc(holdWhen(h.until))}` : ""} · ${esc(fmtShort(h.created))}</span>${h.note ? `<span class="small">"${esc(h.note)}"</span>` : ""}</div>
         <div class="btnrow">${acts}${reach}</div></div>`;
     };
     const open = i.holds.filter((h) => h.status === "asked" || h.status === "held"), past = i.holds.filter((h) => !(h.status === "asked" || h.status === "held"));

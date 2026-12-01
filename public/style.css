@@ -255,7 +255,8 @@ h3 { font-family: var(--font-display); font-size: 20px; margin: 0; }
 .pcard .holdbtn, .favitem .holdbtn { min-height: 34px; padding: 6px 8px; }
 .holdbtn:disabled { opacity: .7; }
 .holdnote { color: var(--accent); font-weight: 600; }
-.holdcard .btnrow { margin-top: 8px; }
+.holdcard .btnrow { margin-top: 10px; }
+.holdhead { display: grid; gap: 2px; }
 .postd .holdbtn.dmbtn { margin-left: 6px; }
 .pcard .holdbtn { margin-top: 0; }
 .pt { font-weight: 600; font-size: 14px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
