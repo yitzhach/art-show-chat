@@ -207,6 +207,7 @@ export class ShowRoom extends DurableObject {
       "ALTER TABLE members ADD COLUMN photo TEXT DEFAULT ''",
       "ALTER TABLE members ADD COLUMN bio TEXT DEFAULT ''",
       "ALTER TABLE members ADD COLUMN circle_url TEXT DEFAULT ''",
+      "ALTER TABLE members ADD COLUMN ping_hash TEXT DEFAULT ''",
       "ALTER TABLE members ADD COLUMN private INTEGER DEFAULT 0",
       "ALTER TABLE members ADD COLUMN private_stats INTEGER DEFAULT 0",
       "ALTER TABLE members ADD COLUMN share_stats INTEGER DEFAULT 0",
@@ -1164,6 +1165,8 @@ export class ShowRoom extends DurableObject {
       if (path === "/feed") return this.feed(show);
       if (path === "/comments") return this.commentsFor(url.searchParams.get("artist"), url.searchParams.get("piece"));
       if (path === "/letter/off") return this.letterOff(url, method, show);
+      // "Ping the artist now" from their own site (Art-Talk-Back#71): the link's key names the artist.
+      if (path === "/ping" && method === "POST") return this.sitePing(url.searchParams.get("k"), await readJson(req));
 
       const p = await this.principal(req, url);
       if (!p) return err("This sign-in isn't valid any more. Ask the show director for a new link.", 401);
@@ -1201,6 +1204,7 @@ export class ShowRoom extends DurableObject {
       if (path === "/sync") return this.sync(p.row, Number(url.searchParams.get("since")) || 0, show, Number(url.searchParams.get("r")) || 0);
       if (path === "/send" && method === "POST") return this.send(p.row, await readJson(req), show);
       if (path === "/me" && method === "POST") return this.updateMe(p.row, await readJson(req));
+      if (path === "/ping-key" && method === "POST") return this.pingKey(p.row, await readJson(req));
       if (path === "/gallery" && method === "POST") return this.saveGallery(p.row, await readJson(req));
       if (path === "/group/create" && method === "POST") return this.groupCreate(p.row, await readJson(req), show);
       if (path === "/group/members" && method === "POST") return this.groupMembers(p.row, await readJson(req), show);
@@ -1449,6 +1453,33 @@ export class ShowRoom extends DurableObject {
     if (msg.seq > before) this.notify(msg, show);
     this.sql.exec("UPDATE members SET last_active = ? WHERE id = ?", Date.now(), me.id);
     return json({ message: msg });
+  }
+
+  // ---------- site pings (Art-Talk-Back#71): the artist's site rings through to their phone ----------
+  async pingKey(me, body) {
+    if (me.role === "director") return err("Site pings are for artists.", 403);
+    if (body && body.off) {
+      this.sql.exec("UPDATE members SET ping_hash = '' WHERE id = ?", me.id);
+      return json({ url: "" });
+    }
+    const k = newToken();
+    this.sql.exec("UPDATE members SET ping_hash = ? WHERE id = ?", await sha256("ping:" + k), me.id);
+    // Shown once: only its hash is kept. Making a new one stops the old one working.
+    return json({ url: `${this.origin}/api/show/${this.code}/ping?k=${k}` });
+  }
+  async sitePing(k, body) {
+    if (!/^[A-Za-z0-9_-]{20,80}$/.test(String(k || ""))) return err("Not found", 404);
+    const m = this.sql.exec("SELECT id FROM members WHERE ping_hash = ? AND removed = 0", await sha256("ping:" + k)).toArray()[0];
+    if (!m) return err("Not found", 404);
+    const day = Math.floor(Date.now() / 86_400_000);
+    const log = this.kvGet("pings") || {};
+    const n = log.day === day ? log.n : 0;
+    if (n >= 40) return err("That's enough pings for today.", 429);
+    this.kvSet("pings", { day, n: n + 1 });
+    const title = clean(body && body.title, 100) || "Ping from your site";
+    const text = clean(body && body.body, 300) || "Someone hopes for a quick reply.";
+    await this.pushTo([m.id], () => ({ title, body: text, url: `/s/${this.code}`, tag: "ping-" + Date.now(), urgent: true }));
+    return json({ ok: true });
   }
 
   // ---------- buyers (no account: the QR page gets a private token kept in their browser) ----------

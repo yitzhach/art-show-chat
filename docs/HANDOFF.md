@@ -21,6 +21,18 @@ Read this first, then `README.md`. The plan doc with every round and Isaac's ope
 | D | Live today card for the director | #9 |
 | E | Collector letter: a clear opt-in, the artist's What's new, director preview and send (at most every 90 days), one-click leave | #10 |
 
+## Shipped (round 2, Dec 1, issues 1 to 4)
+
+| Issue | What | PRs |
+|---|---|---|
+| Art-Talk-Back#69 | Assistant FAQ: four new answer topics, private notes the assistant follows but never quotes, a "Fill in from my FAQ draft" button in Studio | ATB #73, site #19 |
+| Art-Talk-Back#70 | Collector circle, first slice: join with ticked perks (nothing on by default), members change them on their page, "in progress" first looks, a private thank-you record per member in Studio (no money, never shown to them) | ATB #74 |
+| IA-ART-SITE-REPO#18 | `/circle` sign-up page, works without JS | site #20 |
+| Art-Talk-Back#71 | Ask about this piece opener; "Ping Isaac now" (urgent lead, always emailed, pushed through Show Chat inside his hours, 2 per visitor and 20 per studio a day) | site #20, ATB #75, chat #13, site #21 |
+| (Show Chat) | Artists can add a circle link shown in the Follow sheet; profile "Site pings" makes the private ping link | chat #12, chat #13 |
+
+Still to come from #70, each its own slice: one login across site and Show Chat, show dates sent early, backstage feed, guest passes, group chat, hand-picked artists, sending Show Chat follows across to studio followers (needs a shared key Isaac sets). #72 (other artists) is parked. Texts for urgent pings are a later idea and need Isaac's yes before any paid text service.
+
 **Waiting on Isaac:** every email stays off until he verifies a sender domain in Resend and sets the `MAIL_FROM` secret.
 
 ## Planned, not started (needs Isaac's go-ahead)
@@ -29,7 +41,7 @@ Round 2 (in the plan doc): F monthly note in the app, G social links, H video ca
 
 Round 3 (in the plan doc): L one login with Art Talkback accounts, M show schedule from Studio, N collector circle, O collector thank-you (never "discount").
 
-Filed as issues on Dec 1, 2026, to build when Isaac says "do issue N":
+Filed as issues on Dec 1, 2026 (1 to 4 shipped, see above):
 
 - yitzhach/Art-Talk-Back#69: assistant FAQ update (trade pricing, budget, samples, turnaround, care, framing, reply times)
 - yitzhach/Art-Talk-Back#70: collector circle umbrella (one login, previews, showings, credit, backstage pass, guest passes, group chat)

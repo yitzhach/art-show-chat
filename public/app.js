@@ -1546,6 +1546,7 @@ function ChatApp(code, sess) {
           <div class="field"><label class="label" for="me-medium">What you make</label><input class="input" id="me-medium" data-draft="me:medium" value="${esc(me.medium || "")}" maxlength="80"></div>
           <div class="field"><label class="label" for="me-bio">About you</label><textarea class="textarea" id="me-bio" data-draft="me:bio" maxlength="300" placeholder="A line or two about your work">${esc(me.bio || "")}</textarea></div>
           <div class="field"><label class="label" for="me-circle">Your collector circle sign-up (optional)</label><input class="input" id="me-circle" type="url" inputmode="url" maxlength="200" placeholder="https://yoursite.com/circle" value="${esc(me.circleUrl || "")}"><p class="small">Visitors who follow you see a link to join it.</p></div>
+          ${me.role === "director" ? "" : `<div class="field"><span class="label">Site pings</span><p class="small">Let "Ping me now" on your own website ring through to this phone. Make a link, then paste it in Studio → Site → Ping now. A new link stops the old one.</p><button type="button" class="btn ghost small" data-ping-key>Make my site ping link</button><input class="input" id="me-ping" readonly hidden aria-label="Your site ping link"></div>`}
           <label class="check"><input type="checkbox" id="me-private" ${me.private ? "checked" : ""}> Keep my profile private</label>
           <p class="small" style="margin-top:-4px">Other artists then see only your name and photo when they tap it. The show director still sees your full profile, and your QR page for buyers stays the same.</p>
           ${me.role === "artist" ? `<p class="label" style="margin-top:4px">How buyers can reach you outside the app (optional)</p>
@@ -2408,6 +2409,18 @@ function ChatApp(code, sess) {
     for (const k of Object.keys(S.draft)) if (k.startsWith("me:")) delete S.draft[k];
     save(); toast(done); render(); sync();
   }
+  // Site pings (Art-Talk-Back#71): a private link the artist pastes into their site's Studio.
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest && e.target.closest("[data-ping-key]");
+    if (!b) return;
+    b.disabled = true;
+    const r = await api(`/show/${code}/ping-key`, { method: "POST", token, body: {} });
+    b.disabled = false;
+    if (!r.ok) return toast(r.data.error || "Couldn't make the link. Check your signal.");
+    const out = $("#me-ping");
+    if (out) { out.hidden = false; out.value = r.data.url; out.select(); }
+    try { await navigator.clipboard.writeText(r.data.url); toast("Copied. Paste it in Studio → Site → Ping now."); } catch { toast("Copy the link below into Studio → Site → Ping now."); }
+  });
   // One reaction per person per message: tap the same one again to take it off.
   async function react(seq, e) {
     if (!seq) return;

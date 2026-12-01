@@ -40,6 +40,20 @@ ok(r.status === 200 && r.data.me.circleUrl === "https://maya.example/circle", "M
 r = await j(`/show/${show}/artist?id=${maya.me.id}`);
 ok(r.data.artist && r.data.artist.circleUrl === "https://maya.example/circle", "visitors see Maya's collector circle link");
 
+// Site pings (Art-Talk-Back#71): a private link per artist; only its key rings through.
+r = await j(`/show/${show}/ping-key`, { method: "POST", t: maya.token, body: {} });
+ok(r.status === 200 && /\/api\/show\/[A-Z0-9]+\/ping\?k=[A-Za-z0-9_-]{20,}$/.test(r.data.url), "Maya makes her site ping link");
+const pingPath = new URL(r.data.url).pathname.replace(/^\/api/, "") + new URL(r.data.url).search;
+r = await j(pingPath, { method: "POST", body: { title: "Ping from your site: Pat", body: "Is the blue one available?" } });
+ok(r.status === 200 && r.data.ok === true, "her site can ping her with the link");
+r = await j(`/show/${show}/ping?k=${"x".repeat(32)}`, { method: "POST", body: {} });
+ok(r.status === 404, "a wrong key pings nobody");
+const second = (await j(`/show/${show}/ping-key`, { method: "POST", t: maya.token, body: {} })).data.url;
+r = await j(pingPath, { method: "POST", body: {} });
+ok(r.status === 404 && second !== undefined, "a new link stops the old one");
+r = await j(`/show/${show}/ping-key`, { method: "POST", t: dir.token, body: {} });
+ok(r.status === 403, "the director has no site ping link");
+
 // What the artist sees
 let ins = (await j(`/show/${show}/insights`, { t: maya.token })).data;
 ok(ins.followers === 1, "Maya sees one follower");
