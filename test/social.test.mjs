@@ -131,6 +131,28 @@ await j(`/show/${code}/comment`, { t: v.token, body: { id: "cdir1", artist: dir.
 const ds = await j(`/show/${code}/sync?since=0`, { t: dir.token });
 ok(ds.data.comments.some((c) => c.body === "Is this oil?"), "the director gets comments on their pieces");
 
+// Quick reactions on a piece: one per person, switch or take it back
+r = await j(`/show/${code}/piece/react`, { t: v.token, body: { artist: maya.me.id, piece: "pvase00001", emoji: "clap" } });
+ok(r.status === 200 && r.data.rx.clap === 1 && r.data.mine === "clap", "a visitor can clap for a piece");
+await j(`/show/${code}/piece/react`, { t: theo.token, body: { artist: maya.me.id, piece: "pvase00001", emoji: "clap" } });
+r = await j(`/show/${code}/piece/react`, { t: v.token, body: { artist: maya.me.id, piece: "pvase00001", emoji: "fire" } });
+ok(r.data.rx.clap === 1 && r.data.rx.fire === 1, "picking another reaction replaces your first one");
+r = await j(`/show/${code}/piece/react`, { t: v.token, body: { artist: maya.me.id, piece: "pvase00001", emoji: "" } });
+ok(!r.data.rx.fire && r.data.rx.clap === 1, "a visitor can take their reaction back");
+r = await j(`/show/${code}/piece/react`, { t: v.token, body: { artist: maya.me.id, piece: "pvase00001", emoji: "poop" } });
+ok(r.status === 400, "only the show's reactions are allowed");
+r = await j(`/show/${code}/piece/react`, { body: { artist: maya.me.id, piece: "pvase00001", emoji: "clap" } });
+ok(r.status === 401, "reacting needs a visitor, buyer or member key");
+f = await j(`/show/${code}/feed`);
+ok(f.data.posts.find((p) => p.piece.id === "pvase00001").rx.clap === 1, "the feed shows each piece's reactions");
+const mr = browser(`/s/${code}#feed`, { "asc.sessions": sess(maya) }); await sleep(1500);
+ok($(mr, `[data-prx='clap'][data-pkey='${maya.me.id}.pvase00001']`) && $(mr, "[data-prx-open]"), "the Gallery shows the reaction counts and a button to add one");
+click(mr, `[data-prx-open='${maya.me.id}.pbowl00002']`); await sleep(100);
+ok(mr.document.querySelectorAll(".rxpick [data-pick]").length === 6, "the picker offers six art-show reactions");
+mr.document.querySelector(".rxpick [data-pick='wow']").dispatchEvent(new mr.MouseEvent("click", { bubbles: true })); await sleep(900);
+f = await j(`/show/${code}/feed`);
+ok(f.data.posts.find((p) => p.piece.id === "pbowl00002").rx.wow === 1 && $(mr, `[data-prx='wow'].mine`), "picking one saves it and marks it as yours");
+
 if (fails) { console.error(`\n${fails} social check(s) failed.`); process.exit(1); }
 console.log("\nAll gallery feed, comment and visitor-news checks passed.");
 process.exit(0);

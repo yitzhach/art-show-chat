@@ -6,6 +6,7 @@ import { mailReady, ownerMailReady, renderMail, sendMail } from "./mail.js";
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const REACTIONS = ["heart", "up", "down", "haha", "bang", "q"];
+const PIECE_RX = ["clap", "heart", "wow", "fire", "bravo", "spark"];
 const LIMITS = { comment: 500, bio: 300, group: 40, name: 60, booth: 12, medium: 80, body: 2000, phone: 30, email: 120, venue: 120, dates: 80 };
 
 function json(data, status = 200) {
@@ -167,6 +168,7 @@ export class ShowRoom extends DurableObject {
       CREATE TABLE IF NOT EXISTS comments (
         id TEXT PRIMARY KEY, artist TEXT, piece TEXT, author TEXT, name TEXT DEFAULT '', body TEXT, ts INTEGER, removed INTEGER DEFAULT 0);
       CREATE INDEX IF NOT EXISTS comments_piece ON comments(artist, piece, ts);
+      CREATE TABLE IF NOT EXISTS piece_rx (artist TEXT, piece TEXT, who TEXT, emoji TEXT, ts INTEGER, PRIMARY KEY (artist, piece, who));
     `);
     // Columns added after the first release.
     for (const sql of [
@@ -666,6 +668,7 @@ export class ShowRoom extends DurableObject {
       if (path === "/react" && method === "POST") return this.react(p, await readJson(req));
       if (path === "/comment" && method === "POST") return this.comment(p, await readJson(req), show);
       if (path === "/comment/delete" && method === "POST") return this.commentDelete(p, await readJson(req));
+      if (path === "/piece/react" && method === "POST") return this.pieceReact(p, await readJson(req));
 
       if (p.type === "visitor") {
         if (path === "/visitor/me" && method === "GET") return this.visitorMe(p.row, show);
@@ -1417,7 +1420,12 @@ export class ShowRoom extends DurableObject {
   }
   feed(show) {
     const counts = new Map(this.sql.exec("SELECT artist, piece, COUNT(*) AS n FROM comments WHERE removed = 0 GROUP BY artist, piece").toArray().map((r) => [r.artist + "/" + r.piece, r.n]));
-    const artists = {}, posts = [];
+    const artists = {}, posts = [], rxs = new Map();
+    for (const r of this.sql.exec("SELECT artist, piece, emoji, COUNT(*) AS n FROM piece_rx GROUP BY artist, piece, emoji").toArray()) {
+      const k = r.artist + "/" + r.piece;
+      if (!rxs.has(k)) rxs.set(k, {});
+      rxs.get(k)[r.emoji] = r.n;
+    }
     // The director can show their own work too, so the feed takes pieces from every member who posted some.
     for (const m of this.sql.exec("SELECT * FROM members WHERE removed = 0 AND role IN ('artist', 'director')").toArray()) {
       const g = this.gallery(m.id);
@@ -1426,7 +1434,7 @@ export class ShowRoom extends DurableObject {
       artists[m.id] = { id: pm.id, name: pm.name, booth: pm.booth, medium: pm.medium, photo: pm.photo, instagram: pm.instagram, bio: pm.bio };
       g.pieces.forEach((pc, i) => {
         const n = counts.get(m.id + "/" + pc.id) || 0;
-        posts.push({ artist: m.id, piece: pc, comments: n, recent: n ? this.commentRows(m.id, pc.id, 2).map((c) => this.publicComment(c, m)) : [], order: g.updated * 100 + i });
+        posts.push({ artist: m.id, piece: pc, comments: n, rx: rxs.get(m.id + "/" + pc.id) || {}, recent: n ? this.commentRows(m.id, pc.id, 2).map((c) => this.publicComment(c, m)) : [], order: g.updated * 100 + i });
       });
     }
     posts.sort((a, b) => b.order - a.order);
@@ -1480,6 +1488,26 @@ export class ShowRoom extends DurableObject {
       if (others.length) this.ctx.waitUntil(this.pushTo(others, (to) => ({ title: `${a.name} replied about ${pc.title || "their piece"}`, body: snip(text), url: to.startsWith("m") ? `/s/${this.code}#post:${a.id}.${pc.id}` : `/v/${this.code}#p=${a.id}.${pc.id}`, tag: "c-" + pc.id })));
     }
     return json({ comment: c });
+  }
+  // Quick reactions on a piece, like Instagram: one per person, tap again to take it back.
+  pieceRx(artist, piece) {
+    const out = {};
+    for (const r of this.sql.exec("SELECT emoji, COUNT(*) AS n FROM piece_rx WHERE artist = ? AND piece = ? GROUP BY emoji", artist, piece).toArray()) out[r.emoji] = r.n;
+    return out;
+  }
+  pieceReact(p, body) {
+    const a = this.member(body.artist);
+    const pc = a ? this.galleryPiece(a.id, body.piece) : null;
+    if (!pc) return err("That piece isn't listed any more.", 404);
+    const emoji = typeof body.emoji === "string" ? body.emoji : "";
+    if (emoji && !PIECE_RX.includes(emoji)) return err("Pick one of the reactions.");
+    if (this.floodCheck("r:" + p.id)) return err("You're reacting very fast. Try again in a moment.", 429);
+    if (emoji) this.sql.exec("INSERT OR REPLACE INTO piece_rx (artist, piece, who, emoji, ts) VALUES (?, ?, ?, ?, ?)", a.id, pc.id, p.id, emoji, Date.now());
+    else this.sql.exec("DELETE FROM piece_rx WHERE artist = ? AND piece = ? AND who = ?", a.id, pc.id, p.id);
+    const rx = this.pieceRx(a.id, pc.id);
+    const payload = JSON.stringify({ t: "prx", artist: a.id, piece: pc.id, rx });
+    for (const ws of this.ctx.getWebSockets()) try { ws.send(payload); } catch {}
+    return json({ rx, mine: emoji });
   }
   commentDelete(p, body) {
     const row = this.sql.exec("SELECT * FROM comments WHERE id = ? AND removed = 0", clean(body.id, 40)).toArray()[0];
