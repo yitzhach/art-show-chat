@@ -15,5 +15,7 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ShowRoom"] }],
   "ai": { "binding": "AI", "remote": true },
+  // Pull request previews (Workers Builds) need their own bindings list; previews also get the AI check.
+  "previews": { "ai": { "binding": "AI" } },
   "observability": { "enabled": true }
 }
