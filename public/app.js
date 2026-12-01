@@ -1052,6 +1052,7 @@ function ChatApp(code, sess) {
       else if (d.t === "react") { applyReactions([d]); save(); render({ soft: true }); }
       else if (d.t === "typing") gotTyping(d);
       else if (d.t === "insights") { if (["insights", "buyers", "holds"].includes(view())) loadIns(); }
+      else if (d.t === "live") { if (view() === "visitors" && isDirector()) loadData(); }
       else if (d.t === "comment") onComment(d);
       else if (d.t === "held") { if (isDirector()) sync(); }
     };
@@ -1635,9 +1636,10 @@ function ChatApp(code, sess) {
     else if (r.status === 401) signedOut();
   }
   async function loadData() {
-    if (dataBusy) return; dataBusy = true; S.dataAt = Date.now();
+    if (dataBusy) { S.dataAgain = true; return; } dataBusy = true; S.dataAt = Date.now();
     const r = await api(`/show/${code}/data`, { token });
     dataBusy = false;
+    if (S.dataAgain) { S.dataAgain = false; setTimeout(loadData, 0); }
     if (r.ok) { S.data = r.data; if (view() === "visitors") { lastHtml = ""; render(); } }
     else if (r.status === 401) signedOut();
   }
@@ -1700,6 +1702,20 @@ function ChatApp(code, sess) {
       <p class="small fu-status"><b>${esc(status)}</b></p>
       <div class="btnrow"><button class="btn small ghost">Save</button>${d.mailOn ? `<button type="button" class="btn small" data-act="followup-send">Send now</button>` : ""}</div></form>`;
   }
+  // Today at the show, updating as visitors stop, save, follow and ask to hold, and as artists record shared sales.
+  function liveCard(d) {
+    const L = d.live; if (!L) return "";
+    const x = L.today;
+    const word = { visit: "a visitor stopped by", save: "someone saved their work", follow: "a new follower", sale: "a sale was recorded" };
+    const where = (e) => `<span class="booth">${esc(e.booth)}</span> ${esc(e.name || "")}`;
+    return `<div class="card live" id="live"><div class="livehead"><span class="livedot" aria-hidden="true"></span><h3>Live today</h3><span class="small">Updated ${esc(fmtTime(L.at))}</span></div>
+      <div class="stats">${tile(x.visitors, "visitors today")}${tile(x.lastHour, "in the last hour")}${tile(x.visits, "booth visits")}${tile(x.saves, "saves")}${tile(x.follows, "new follows")}${tile(x.holds, "hold requests")}</div>
+      <p class="small">${x.chats} buyer chat${x.chats === 1 ? "" : "s"} started from QR cards${x.sales ? ` · ${x.sales} shared sale${x.sales === 1 ? "" : "s"}, ${money(x.salesAmount)}` : ""}.</p>
+      ${L.top.length ? `<p class="label">Busiest booths today</p>${L.top.map((b) => `<div class="insrow">${where(b)}<span class="grow"></span><span class="insn">${b.visitors} visitor${b.visitors === 1 ? "" : "s"}</span></div>`).join("")}` : ""}
+      ${L.recent.length ? `<p class="label">Just now</p>${L.recent.slice(0, 4).map((e) => `<div class="insrow">${where(e)}<span class="grow small">${esc(word[e.kind] || "")}${e.kind === "sale" ? ` · ${money(e.amount)}` : ""}</span><span class="small">${esc(ago(e.ts))}</span></div>`).join("")}` : `<p class="small">Nothing yet today. This fills in as visitors scan booths and save work.</p>`}
+      ${L.lastAnn ? `<p class="label">Last announcement</p><p class="small">"${esc(L.lastAnn.body)}" · reached ${L.lastAnn.delivered} of ${L.lastAnn.artists} artists' apps</p>` : ""}
+      <div class="btnrow"><button type="button" class="btn small" data-go="ann">Post an announcement</button></div></div>`;
+  }
   function vVisitors() {
     const d = S.data;
     if (!d) { loadData(); return `<section class="screen root">${topBar("Visitors")}<div class="boot">Loading…</div>${tabsHtml("visitors")}</section>`; }
@@ -1710,6 +1726,8 @@ function ChatApp(code, sess) {
     const boothRows = d.booths.filter((b) => b.visitors || b.savers || b.claimed).slice(0, S.allBooths ? 500 : 25);
     return `<section class="screen root grouped">${topBar("Visitors")}
       <div class="scroll"><div class="pad">
+        ${liveCard(d)}
+        <p class="label">Whole show</p>
         <div class="stats">${tile(t.visitors, "visitors in the app")}${tile(t.savers, "saved something")}${tile(t.saves, "saves")}${tile(t.visits, "booth visits")}${tile(t.qrScans, "booth QR scans")}${tile(t.typed, "booth numbers typed")}</div>
         <div class="card tint"><h3>Visitor QR</h3><p class="hint">Put this on tickets, the entrance sign and the map. Visitors open the show, type a booth number or scan a booth, and save what they like.</p>
           <div class="copyline"><code>${esc(visitorUrl.replace(/^https?:\/\//, ""))}</code><button class="btn small" data-act="copy" data-text="${esc(visitorUrl)}">Copy</button></div>

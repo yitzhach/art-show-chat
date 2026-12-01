@@ -789,3 +789,11 @@ html.sheet-open .app { filter: none; }
 .held .flag { font-size: 13px; font-weight: 600; color: var(--danger, #c0392b); }
 .held p { margin: 8px 0 10px; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
 .held .btnrow { display: flex; gap: 8px; flex-wrap: wrap; }
+/* The director's Live card */
+.card.live { border: 1px solid var(--accent); }
+.livehead { display: flex; align-items: center; gap: 8px; }
+.livehead h3 { margin: 0; flex: 1; }
+.livedot { width: 10px; height: 10px; border-radius: 50%; background: #1f9d55; box-shadow: 0 0 0 0 rgba(31, 157, 85, .5); animation: livepulse 2s infinite; }
+@keyframes livepulse { 0% { box-shadow: 0 0 0 0 rgba(31, 157, 85, .5); } 70% { box-shadow: 0 0 0 8px rgba(31, 157, 85, 0); } 100% { box-shadow: 0 0 0 0 rgba(31, 157, 85, 0); } }
+@media (prefers-reduced-motion: reduce) { .livedot { animation: none; } }
+.card.live .insrow .booth { margin-right: 6px; }

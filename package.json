@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "wrangler dev --local --var AI_SCREEN:off",
     "deploy": "wrangler deploy",
-    "test": "node test/webpush.test.mjs && node test/e2e.test.mjs && node test/groups.test.mjs && node test/ui.test.mjs && node test/gallery.test.mjs && node test/features.test.mjs && node test/visitor.test.mjs && node test/visitor-ui.test.mjs && node test/follow.test.mjs && node test/follow-ui.test.mjs && node test/hold.test.mjs && node test/hold-ui.test.mjs && node test/followup.test.mjs && node test/social.test.mjs && node test/sms.test.mjs",
+    "test": "node test/webpush.test.mjs && node test/e2e.test.mjs && node test/groups.test.mjs && node test/ui.test.mjs && node test/gallery.test.mjs && node test/features.test.mjs && node test/visitor.test.mjs && node test/visitor-ui.test.mjs && node test/follow.test.mjs && node test/follow-ui.test.mjs && node test/hold.test.mjs && node test/hold-ui.test.mjs && node test/followup.test.mjs && node test/live.test.mjs && node test/social.test.mjs && node test/sms.test.mjs",
     "test:mail": "node test/mail.test.mjs",
     "test:guard": "node test/guard.test.mjs",
     "test:load": "node test/load.test.mjs",
