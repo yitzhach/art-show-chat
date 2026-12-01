@@ -36,6 +36,16 @@ Email stays off until you add secrets to the Worker in Cloudflare (Workers & Pag
 
 Test it locally with `npm run test:mail`, which uses a fake Resend server.
 
+## Guest comment protection
+
+Visitors comment in the Gallery without an account, so their comments pass three quiet checks (exhibitors and the director skip them):
+
+- **Bot trap:** a hidden form field people never see. Bots that fill it are told the comment posted, and nothing is saved.
+- **Person check (Cloudflare Turnstile):** a guest's first comment of the day runs Turnstile's invisible check; it only shows a box in the rare case it needs a tap. Off until you add two secrets to the Worker: `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET` (Cloudflare dashboard > Turnstile > Add widget, hostname `art-show-chat.<you>.workers.dev`, mode Managed or Invisible).
+- **AI screen (Workers AI, not Claude):** one small call per guest comment (about 2 of Cloudflare's 10,000 free daily "neurons"). Links, spam, rude or unkind comments are held. At most 800 checks per show per day (`AI_DAILY_CAP`); past that, new guest comments wait for review.
+
+Held comments stay hidden until the director approves them in **Gallery > Waiting for review**. The director's app gets a notification, and `OWNER_EMAIL` gets an email (at most one every 10 minutes). If Turnstile or Workers AI can't be reached, the comment is held rather than lost. Without the Turnstile secrets or the AI binding, comments post as before. Checks: `npm run test:guard`.
+
 ## Text messages (later)
 
 Not on. The plan, costs and wiring are in [docs/MESSAGING_PLAN.md](docs/MESSAGING_PLAN.md), and `src/sms.js` is the helper it will use once Twilio secrets exist.
@@ -46,6 +56,8 @@ Not on. The plan, costs and wiring are in [docs/MESSAGING_PLAN.md](docs/MESSAGIN
 npm install
 npm run dev
 ```
+
+`npm run dev` runs fully local (`--local`), with the AI screen off, since Workers AI only runs on Cloudflare.
 
 Then, with the dev server running, `npm test` runs the push encryption check and the end-to-end API checks, `node test/ui.test.mjs` runs the screen checks, `node test/gallery.test.mjs` checks booth and piece photos, and `node test/visitor.test.mjs` and `node test/visitor-ui.test.mjs` check the visitor app.
 

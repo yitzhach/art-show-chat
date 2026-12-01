@@ -3,6 +3,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { generateVapidKeys, sendPush } from "./webpush.js";
 import { mailReady, ownerMailReady, renderMail, sendMail } from "./mail.js";
+import { HELD, screenGuestComment, turnstileOn, verifyTurnstile } from "./guard.js";
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const REACTIONS = ["heart", "up", "down", "haha", "bang", "q"];
@@ -179,6 +180,8 @@ export class ShowRoom extends DurableObject {
       "ALTER TABLE members ADD COLUMN private_stats INTEGER DEFAULT 0",
       "ALTER TABLE members ADD COLUMN share_stats INTEGER DEFAULT 0",
       "ALTER TABLE members ADD COLUMN share_sales INTEGER DEFAULT 0",
+      // Why a guest comment was held for review (comments.removed = 2 while it waits).
+      "ALTER TABLE comments ADD COLUMN flag TEXT DEFAULT ''",
     ]) { try { this.sql.exec(sql); } catch {} }
     try {
       ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
@@ -664,8 +667,10 @@ export class ShowRoom extends DurableObject {
       if (path === "/push/unsubscribe" && method === "POST") return this.unsubscribe(p, await readJson(req));
       if (path === "/upload" && method === "POST") return this.upload(p, req);
       if (path === "/react" && method === "POST") return this.react(p, await readJson(req));
-      if (path === "/comment" && method === "POST") return this.comment(p, await readJson(req), show);
+      if (path === "/comment" && method === "POST") return this.comment(p, await readJson(req), show, req);
       if (path === "/comment/delete" && method === "POST") return this.commentDelete(p, await readJson(req));
+      if (path === "/held" && p.type === "member" && p.row.role === "director") return json({ held: this.heldComments() });
+      if (path === "/held/decide" && method === "POST" && p.type === "member" && p.row.role === "director") return this.heldDecide(await readJson(req), show);
 
       if (p.type === "visitor") {
         if (path === "/visitor/me" && method === "GET") return this.visitorMe(p.row, show);
@@ -858,6 +863,7 @@ export class ShowRoom extends DurableObject {
       truncated: since > 0 && rows.length >= 600,
       gallery: this.gallery(me.id),
       comments: me.role === "artist" || this.gallery(me.id).pieces.length ? this.commentsOnMine(me.id) : [],
+      held: me.role === "director" ? this.heldComments() : undefined,
       ann: { artists: artists.length, delivered },
     });
   }
@@ -1443,7 +1449,7 @@ export class ShowRoom extends DurableObject {
     const a = this.member(memberId);
     return this.sql.exec("SELECT * FROM comments WHERE artist = ? AND removed = 0 ORDER BY ts DESC LIMIT 100", memberId).toArray().map((c) => this.publicComment(c, a));
   }
-  async comment(p, body, show) {
+  async comment(p, body, show, req) {
     const a = this.member(body.artist);
     const pc = a ? this.galleryPiece(a.id, body.piece) : null;
     if (!pc) return err("That piece isn't listed any more.", 404);
@@ -1452,37 +1458,114 @@ export class ShowRoom extends DurableObject {
     if (this.floodCheck("c:" + p.id)) return err("You're commenting very fast. Try again in a moment.", 429);
     const id = clean(body.id, 40) || crypto.randomUUID();
     const prior = this.sql.exec("SELECT * FROM comments WHERE id = ?", id).toArray()[0];
-    if (prior) return prior.author === p.id ? json({ comment: this.publicComment(prior, a) }) : err("Try that again.", 409);
+    if (prior) return prior.author === p.id ? json({ comment: this.publicComment(prior, a), held: prior.removed === HELD || undefined }) : err("Try that again.", 409);
     let name = "";
     if (p.type === "member") name = p.row.name;
     else if (p.type === "buyer") name = p.row.name || "";
-    else {
-      name = clean(body.name, LIMITS.name) || p.row.name || "";
-      if (name && name !== p.row.name) this.sql.exec("UPDATE visitors SET name = ? WHERE id = ?", name, p.id);
-    }
+    else name = clean(body.name, LIMITS.name) || p.row.name || "";
     if (!name) return err("Add your name so the artist knows who's commenting.");
     const total = this.sql.exec("SELECT COUNT(*) AS n FROM comments").one().n;
     if (total > 50000) return err("This show can't take more comments.", 403);
+
+    // Guests (visitors and buyers, no account) pass three quiet checks; exhibitors and the director don't.
+    let flag = "";
+    if (p.type !== "member") {
+      // 1. The bot trap: a field people never see. Bots that fill it are told it worked, and nothing is saved.
+      if (clean(body.homepage, 200)) {
+        console.warn("comment bot trap", p.id);
+        return json({ comment: { id, artist: a.id, piece: pc.id, by: p.id, name, kind: "visitor", body: text, ts: Date.now() } });
+      }
+      // 2. The person check (Cloudflare Turnstile), once a day per phone, only when its keys are set.
+      if (turnstileOn(this.env) && !this.humanOk(p.id)) {
+        if (!body.turnstile) return json({ error: "Just a quick check that you're a person.", human: this.env.TURNSTILE_SITE_KEY }, 403);
+        const ip = (req && req.headers.get("cf-connecting-ip")) || "";
+        const v = await verifyTurnstile(this.env, clean(body.turnstile, 4096), ip);
+        if (v === "fail") return json({ error: "We couldn't confirm you're a person. Try again.", human: this.env.TURNSTILE_SITE_KEY }, 403);
+        if (v === "ok") this.kvSet("human:" + p.id, Date.now() + 24 * 3600e3);
+        else flag = "The person check couldn't run";
+      }
+      if (p.type === "visitor" && name !== p.row.name) this.sql.exec("UPDATE visitors SET name = ? WHERE id = ?", name, p.id);
+      // 3. One small AI check of the name and comment (Workers AI, free daily allowance). Anything doubtful waits for review.
+      if (!flag) flag = await screenGuestComment(this.env, { name, text, piece: pc.title || "", artist: a.name || "" }, (k) => this.aiCount(k));
+      // The person may have resent while the check ran.
+      const again = this.sql.exec("SELECT * FROM comments WHERE id = ?", id).toArray()[0];
+      if (again) return again.author === p.id ? json({ comment: this.publicComment(again, a), held: again.removed === HELD || undefined }) : err("Try that again.", 409);
+    }
     const now = Date.now();
-    this.sql.exec("INSERT INTO comments (id, artist, piece, author, name, body, ts) VALUES (?, ?, ?, ?, ?, ?, ?)", id, a.id, pc.id, p.id, name, text, now);
-    const c = this.publicComment(this.sql.exec("SELECT * FROM comments WHERE id = ?", id).one(), a);
+    this.sql.exec("INSERT INTO comments (id, artist, piece, author, name, body, ts, removed, flag) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", id, a.id, pc.id, p.id, name, text, now, flag ? HELD : 0, flag);
+    const row = this.sql.exec("SELECT * FROM comments WHERE id = ?", id).one();
+    if (flag) {
+      this.ctx.waitUntil(this.flagHeld(row, a, pc, show).catch((e) => console.warn("held flag", String(e))));
+      return json({ comment: this.publicComment(row, a), held: true });
+    }
+    return json({ comment: this.announceComment(row, a, pc) });
+  }
+  // A live comment: everyone watching sees it, the artist hears about it, and when the artist answers, the people who commented hear back.
+  announceComment(row, a, pc) {
+    const c = this.publicComment(row, a);
     const payload = JSON.stringify({ t: "comment", c });
     for (const ws of this.ctx.getWebSockets()) try { ws.send(payload); } catch {}
-    // The artist hears about every comment on their work; when the artist answers, everyone who commented on that piece hears back.
     const title = pc.title || "your piece";
     const snip = (s) => (s.length > 140 ? s.slice(0, 137) + "…" : s);
     const visible = new Set();
     for (const ws of this.ctx.getWebSockets()) { const att = ws.deserializeAttachment() || {}; if (att.vis) visible.add(att.p); }
-    if (p.id !== a.id) {
-      if (!visible.has(a.id)) this.ctx.waitUntil(this.pushTo([a.id], () => ({ title: `${name} commented on ${title}`, body: snip(text), url: `/s/${this.code}#post:${a.id}.${pc.id}`, tag: "c-" + pc.id })));
+    if (row.author !== a.id) {
+      if (!visible.has(a.id)) this.ctx.waitUntil(this.pushTo([a.id], () => ({ title: `${row.name} commented on ${title}`, body: snip(row.body), url: `/s/${this.code}#post:${a.id}.${pc.id}`, tag: "c-" + pc.id })));
     } else {
       const others = this.sql.exec("SELECT DISTINCT author FROM comments WHERE artist = ? AND piece = ? AND author != ? AND removed = 0", a.id, pc.id, a.id).toArray().map((r) => r.author).filter((id) => !visible.has(id));
-      if (others.length) this.ctx.waitUntil(this.pushTo(others, (to) => ({ title: `${a.name} replied about ${pc.title || "their piece"}`, body: snip(text), url: to.startsWith("m") ? `/s/${this.code}#post:${a.id}.${pc.id}` : `/v/${this.code}#p=${a.id}.${pc.id}`, tag: "c-" + pc.id })));
+      if (others.length) this.ctx.waitUntil(this.pushTo(others, (to) => ({ title: `${a.name} replied about ${pc.title || "their piece"}`, body: snip(row.body), url: to.startsWith("m") ? `/s/${this.code}#post:${a.id}.${pc.id}` : `/v/${this.code}#p=${a.id}.${pc.id}`, tag: "c-" + pc.id })));
     }
-    return json({ comment: c });
+    return c;
+  }
+  humanOk(id) {
+    return (this.kvGet("human:" + id) || 0) > Date.now();
+  }
+  // Counts AI checks per day for this show, so a flood can't run past the free allowance.
+  aiCount(day) {
+    const k = "ai:" + day, n = (this.kvGet(k) || 0) + 1;
+    this.kvSet(k, n);
+    return n;
+  }
+  // ---------- guest comments waiting for review ----------
+  heldComments() {
+    return this.sql.exec("SELECT * FROM comments WHERE removed = ? ORDER BY ts DESC LIMIT 200", HELD).toArray().map((c) => {
+      const a = this.member(c.artist), pc = a ? this.galleryPiece(a.id, c.piece) : null;
+      return { ...this.publicComment(c, a), flag: c.flag || "", artistName: a ? a.name : "", pieceTitle: pc ? pc.title || "Untitled" : "", thumb: pc ? pc.thumb || pc.img : "" };
+    });
+  }
+  // The director's app gets a notification and the held list; OWNER_EMAIL gets an email (at most one every 10 minutes).
+  async flagHeld(row, a, pc, show) {
+    const payload = JSON.stringify({ t: "held" });
+    for (const ws of this.ctx.getWebSockets()) try { ws.send(payload); } catch {}
+    const dirs = this.sql.exec("SELECT id FROM members WHERE role = 'director' AND removed = 0").toArray().map((r) => r.id);
+    const where = `${pc.title || "a piece"} by ${a.name}`;
+    const jobs = [this.pushTo(dirs, () => ({ title: "A comment is waiting for your review", body: `${row.name} on ${where}: ${row.body.slice(0, 100)}`, url: `/s/${this.code}#held`, tag: "held" }))];
+    if (ownerMailReady(this.env) && !this.mailThrottled("held", 10 * 60e3)) {
+      const list = this.heldComments().slice(0, 10);
+      const m = renderMail({
+        intro: `${list.length === 1 ? "A visitor's comment is" : `${list.length} visitors' comments are`} waiting for review in the ${show.name} Gallery. They stay hidden until you approve them.`,
+        blocks: list.map((c) => ({ who: `${c.name} on ${c.pieceTitle} by ${c.artistName} · ${c.flag}`, text: c.body })),
+        cta: "Review them",
+        ctaUrl: `${this.origin}/s/${this.code}#held`,
+        footer: [`Show: ${show.name} (code ${this.code}). Open Show Chat as the director, then Gallery, then Waiting for review.`],
+      });
+      jobs.push(sendMail(this.env, { owner: true, subject: `Comment to review · ${show.name}`, ...m, tag: "held" }));
+    }
+    await Promise.allSettled(jobs);
+  }
+  heldDecide(body, show) {
+    const row = this.sql.exec("SELECT * FROM comments WHERE id = ? AND removed = ?", clean(body.id, 40), HELD).toArray()[0];
+    if (!row) return json({ ok: true, held: this.heldComments() });
+    const a = this.member(row.artist), pc = a ? this.galleryPiece(a.id, row.piece) : null;
+    if (body.approve && a && pc) {
+      this.sql.exec("UPDATE comments SET removed = 0, ts = ? WHERE id = ?", Date.now(), row.id);
+      this.announceComment(this.sql.exec("SELECT * FROM comments WHERE id = ?", row.id).one(), a, pc);
+    } else this.sql.exec("UPDATE comments SET removed = 1 WHERE id = ?", row.id);
+    for (const ws of this.ctx.getWebSockets()) try { ws.send(JSON.stringify({ t: "held" })); } catch {}
+    return json({ ok: true, held: this.heldComments() });
   }
   commentDelete(p, body) {
-    const row = this.sql.exec("SELECT * FROM comments WHERE id = ? AND removed = 0", clean(body.id, 40)).toArray()[0];
+    const row = this.sql.exec("SELECT * FROM comments WHERE id = ? AND removed IN (0, ?)", clean(body.id, 40), HELD).toArray()[0];
     if (!row) return json({ ok: true });
     const mod = p.type === "member" && (p.id === row.artist || p.row.role === "director");
     if (row.author !== p.id && !mod) return err("You can only remove your own comments.", 403);

@@ -278,6 +278,46 @@ function feedHtml(code, data, ctx) {
   return `<div class="feed">${data.posts.map((p) => { const a = data.artists[p.artist]; return a ? postCard(code, p, a, ctx) : ""; }).join("")}</div>`;
 }
 // One piece with all its comments, and a box to add one.
+// Guest comments: the server may ask for Cloudflare Turnstile's quiet person check (once a day per phone).
+// It runs invisibly and only shows a box in the rare case it needs a tap.
+let tsLoading = null;
+function loadTurnstile() {
+  if (window.turnstile) return Promise.resolve(window.turnstile);
+  return (tsLoading = tsLoading || new Promise((res, rej) => {
+    const s = document.createElement("script");
+    s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+    s.async = true;
+    s.onload = () => (window.turnstile ? res(window.turnstile) : rej(new Error("turnstile")));
+    s.onerror = () => { tsLoading = null; rej(new Error("turnstile")); };
+    document.head.appendChild(s);
+  }));
+}
+async function humanToken(siteKey) {
+  const ts = await loadTurnstile();
+  let box = document.getElementById("tsbox");
+  if (!box) { box = document.createElement("div"); box.id = "tsbox"; box.className = "tsbox"; document.body.appendChild(box); }
+  return new Promise((resolve) => {
+    let wid = null, settled = false;
+    const done = (t) => { if (settled) return; settled = true; try { if (wid != null) ts.remove(wid); } catch {} box.remove(); resolve(t || ""); };
+    try {
+      wid = ts.render(box, { sitekey: siteKey, appearance: "interaction-only", theme: "auto", callback: done, "error-callback": () => done(""), "expired-callback": () => done(""), "timeout-callback": () => done("") });
+    } catch { done(""); }
+    setTimeout(() => done(""), 90000);
+  });
+}
+async function sendComment(code, token, body, form) {
+  const hp = form && form.querySelector('[name="homepage"]');
+  if (hp && hp.value) body = { ...body, homepage: hp.value };
+  let r = await api(`/show/${code}/comment`, { method: "POST", token, body });
+  if (r.status === 403 && r.data && r.data.human) {
+    let t = "";
+    try { t = await humanToken(r.data.human); } catch {}
+    if (!t) return { ok: false, status: 403, data: { error: "The quick person check didn't load. Check your signal and try again." } };
+    r = await api(`/show/${code}/comment`, { method: "POST", token, body: { ...body, turnstile: t } });
+  }
+  return r;
+}
+const HELD_NOTE = "Thanks! Your comment will show once the show has had a quick look at it.";
 function postDetailHtml(code, a, pc, comments, ctx) {
   const key = `${a.id}.${pc.id}`, title = pc.title || "Untitled", liked = ctx.liked ? ctx.liked(a.id, pc.id) : false;
   const list = comments == null ? `<p class="small center">Loading comments…</p>` : comments.length ? comments.map((c) => `<div class="cmt" data-cid="${esc(c.id)}">${avatar({ id: c.by, name: c.name }, "xs")}<div class="grow"><p><b>${esc(c.name)}</b>${kindTag(c)} ${linkify(c.body)}</p><span class="small">${ago(c.ts)}${c.by === ctx.me || ctx.mod ? ` · <button type="button" class="linkish danger" data-c-del="${esc(c.id)}">Remove</button>` : ""}</span></div></div>`).join("")
@@ -291,8 +331,10 @@ function postDetailHtml(code, a, pc, comments, ctx) {
       <p class="label" style="margin-top:14px">Comments</p><div class="cmts">${list}</div></div>
   </div>`;
 }
+// The bot trap: a field people never see or reach. Real visitors leave it empty.
+const TRAP = `<div class="hp" aria-hidden="true"><label>Homepage <input name="homepage" type="text" tabindex="-1" autocomplete="off"></label></div>`;
 function commentForm(ctx) {
-  return `<form class="composer cform" id="c-form">${ctx.needName ? `<input class="input cname" id="c-name" maxlength="60" autocomplete="name" placeholder="Your name" aria-label="Your name" required>` : ""}<div class="pill"><textarea class="input" rows="1" id="c-input" maxlength="500" placeholder="Add a comment…" aria-label="Comment" enterkeyhint="send"></textarea><button class="send" type="submit" aria-label="Post comment">${ICON.send}</button></div></form>`;
+  return `<form class="composer cform" id="c-form">${TRAP}${ctx.needName ? `<input class="input cname" id="c-name" maxlength="60" autocomplete="name" placeholder="Your name" aria-label="Your name" required>` : ""}<div class="pill"><textarea class="input" rows="1" id="c-input" maxlength="500" placeholder="Add a comment…" aria-label="Comment" enterkeyhint="send"></textarea><button class="send" type="submit" aria-label="Post comment">${ICON.send}</button></div></form>`;
 }
 // Double-tap a picture to like it, single tap opens the post (after a beat, so a double-tap isn't read as two taps).
 function postTaps(root, { open, like }) {
@@ -876,7 +918,7 @@ function ChatApp(code, sess) {
     ng: { picked: [], q: "" }, gadd: [], typing: {},
     alerts: pushSupported() && Notification.permission === "granted" ? "on" : "off",
     ins: null, insAt: 0, data: null, allBooths: false,
-    feed: feedCache[code] || store.get("asc.feed." + code, null), feedAt: 0, comments: cached.comments || [], annVisitors: false,
+    feed: feedCache[code] || store.get("asc.feed." + code, null), feedAt: 0, comments: cached.comments || [], held: [], annVisitors: false,
   };
   const token = sess.token;
   AV_CODE = code;
@@ -948,6 +990,7 @@ function ChatApp(code, sess) {
     if (d.gallery && !S.galDirty) S.gallery = d.gallery;
     if (d.groups) S.groups = d.groups;
     if (d.comments) S.comments = d.comments;
+    S.held = d.held || [];
     applyReactions(d.reactions);
     if (d.rseq != null) S.rseq = Math.max(S.rseq, d.rseq);
     S.synced = true;
@@ -1009,6 +1052,7 @@ function ChatApp(code, sess) {
       else if (d.t === "typing") gotTyping(d);
       else if (d.t === "insights") { if (view() === "insights" || view() === "buyers") loadIns(); }
       else if (d.t === "comment") onComment(d);
+      else if (d.t === "held") { if (isDirector()) sync(); }
     };
     ws.onclose = (e) => {
       ws = null;
@@ -1126,7 +1170,7 @@ function ChatApp(code, sess) {
   const navStack = [];
   let navAnim = "";
   const go = (v) => { const cur = view(); if (cur !== v) { navStack.push(cur); if (navStack.length > 30) navStack.shift(); navAnim = "push"; } location.hash = v; };
-  const parentOf = (v) => v === "insights" || v === "comments" ? "buyers" : v.startsWith("post:") ? "feed" : v.startsWith("buy:") ? "buyers" : v.startsWith("dm:") ? "dms" : v.startsWith("ginfo:") ? "g:" + v.slice(6) : v.startsWith("g:") || v === "newgroup" ? "groups" : "group";
+  const parentOf = (v) => v === "held" ? "feed" : v === "insights" || v === "comments" ? "buyers" : v.startsWith("post:") ? "feed" : v.startsWith("buy:") ? "buyers" : v.startsWith("dm:") ? "dms" : v.startsWith("ginfo:") ? "g:" + v.slice(6) : v.startsWith("g:") || v === "newgroup" ? "groups" : "group";
   function goBack(swiped) {
     navAnim = swiped === true ? "fade" : "pop";
     const v = view();
@@ -1235,7 +1279,7 @@ function ChatApp(code, sess) {
   }
   function tabsHtml(cur) {
     // Each tab shows how many unread messages it holds, and clears once they're read.
-    const badge = { group: unread("group"), dms: unreadPrefix("dm:"), groups: unreadGroups(), buyers: unreadPrefix("buy:"), feed: newComments() };
+    const badge = { group: unread("group"), dms: unreadPrefix("dm:"), groups: unreadGroups(), buyers: unreadPrefix("buy:"), feed: newComments() + (isDirector() ? S.held.length : 0) };
     return tabBar(tabs().map(([v, l]) => [v, l, badge[v] || 0]), cur);
   }
   function topBar(title, extra = "") {
@@ -1698,9 +1742,24 @@ function ChatApp(code, sess) {
     const n = newComments(), total = S.comments.length;
     return `<button class="galrow" data-go="comments"><span class="grow"><b>Comments on your pieces</b><span class="small">${n ? `${n} new` : total ? `${total} comment${total === 1 ? "" : "s"}` : "When visitors comment on your work in the Gallery, it shows up here"}</span></span>${n ? `<span class="badge red">${n}</span>` : `<span aria-hidden="true">›</span>`}</button>`;
   }
+  // Guest comments the quiet checks held back wait here for the director: approve to post, or remove.
+  function heldRow() {
+    if (!isDirector() || !S.held.length) return "";
+    const n = S.held.length;
+    return `<button class="galrow" data-go="held"><span class="grow"><b>Waiting for review</b><span class="small">${n} visitor comment${n === 1 ? "" : "s"} held back before posting</span></span><span class="badge red">${n}</span></button>`;
+  }
+  function vHeld() {
+    const list = S.held;
+    return `<section class="screen">${subBar("Waiting for review", "Visitor comments held back before posting")}
+      <div class="scroll">${list.length ? `<p class="hint heldhint">Visitors' comments are checked before they show. These looked doubtful, so nobody else can see them yet. Approve to post one, or remove it.</p>` + list.map((c) => `<div class="held" data-hid="${esc(c.id)}">
+        <div class="heldtop">${c.thumb ? `<img class="cover" src="${esc(imgUrl(code, c.thumb))}" alt="">` : ""}<span class="grow"><span class="small">${esc(c.pieceTitle || "Untitled")} · ${esc(c.artistName)} · ${ago(c.ts)}</span><span class="flag">${esc(c.flag || "Held")}</span></span></div>
+        <p><b>${esc(c.name)}</b> ${esc(c.body)}</p>
+        <div class="btnrow"><button class="btn small" data-act="held-ok" data-id="${esc(c.id)}">Approve and post</button><button class="btn small ghost danger" data-act="held-no" data-id="${esc(c.id)}">Remove</button></div></div>`).join("")
+        : `<div class="empty"><h3>Nothing waiting</h3><p>Visitor comments that look like spam or are unkind wait here for you before anyone sees them. You'll get a notification when one does.</p></div>`}</div></section>`;
+  }
   function vFeed() {
     ensureFeed();
-    const mine = canPost() && S.comments.length ? commentsRow() : "";
+    const mine = (canPost() && S.comments.length ? commentsRow() : "") + heldRow();
     const g = S.gallery, none = canPost() && !g.pieces.length ? `<button class="galrow" data-act="new-piece"><span class="grow"><b>${isDirector() ? "Post your own pieces" : "Post your first piece"}</b><span class="small">${isDirector() ? "Exhibiting too? Your work shows here like every artist's" : "Visitors can like them, comment and message you"}</span></span><span aria-hidden="true">›</span></button>` : "";
     return `<section class="screen root">${topBar("Gallery", canPost() ? `<button class="iconbtn" data-act="new-piece" aria-label="Post a new piece">${ICON.plus}</button>` : "")}${banners()}
       <div class="scroll" id="feedscroll">${mine}${none}${feedHtml(code, S.feed, feedCtx())}</div>${tabsHtml("feed")}</section>`;
@@ -1860,6 +1919,7 @@ function ChatApp(code, sess) {
     else if (v === "visitors" && isDirector()) html = vVisitors();
     else if (v === "feed") html = vFeed();
     else if (v === "comments") html = vComments();
+    else if (v === "held" && isDirector()) html = vHeld();
     else if (v.startsWith("post:")) html = vPost(v.slice(5));
     else if (v.startsWith("dm:")) html = vDM(v.slice(3));
     else if (v.startsWith("buy:")) html = vBuyer(v.slice(4));
@@ -1972,6 +2032,14 @@ function ChatApp(code, sess) {
     if (act === "setup-close") { navStack.length = 0; location.hash = "group"; return; }
     if (act === "setup-hide") { S.read.setupDone = true; saveRead(); navStack.length = 0; location.hash = "group"; return; }
     if (act === "new-piece") return newPieceSheet();
+    if (act === "held-ok" || act === "held-no") {
+      t.disabled = true;
+      const r = await api(`/show/${code}/held/decide`, { method: "POST", token, body: { id: t.dataset.id, approve: act === "held-ok" } });
+      if (!r.ok) { t.disabled = false; return toast(r.status === 0 ? "No signal right now. Try again when you're connected." : r.data.error || "Couldn't do that."); }
+      S.held = r.data.held || [];
+      toast(act === "held-ok" ? "Approved. It's posted now." : "Removed");
+      lastHtml = ""; return render();
+    }
     if (act === "toggle-sold") {
       const pc = S.gallery.pieces.find((x) => x.id === t.dataset.pid); if (!pc) return;
       pc.sold = !pc.sold; galRev++; toast(pc.sold ? "Marked sold" : "Marked available"); await galSave(); ensureFeed(true); lastHtml = ""; return render();
@@ -2391,10 +2459,11 @@ async function Buyer(code, artistId) {
       if (nm && !nm.value.trim()) { nm.focus(); return toast("Add your name so the artist knows who's commenting"); }
       const t = sessions()[code] ? sessions()[code].token : await V.ensure();
       if (!t) return toast("No signal right now. Try again when you're connected.");
-      const r = await api(`/show/${code}/comment`, { method: "POST", token: t, body: { id: uid(), artist: artistId, piece: pid, body, name: nm ? nm.value.trim() : "" } });
+      const r = await sendComment(code, t, { id: uid(), artist: artistId, piece: pid, body, name: nm ? nm.value.trim() : "" }, w.querySelector("#c-form"));
       if (!r.ok) return toast(r.status === 0 ? "No signal right now. Try again when you're connected." : r.data.error || "Couldn't post that.");
       if (nm) { V.S.me = { ...(V.S.me || {}), name: nm.value.trim() }; nm.remove(); }
       el.value = "";
+      if (r.data.held) return toast(HELD_NOTE);
       commentCache[ck] = [...(commentCache[ck] || []), r.data.comment];
       const post = FEED && FEED.posts.find((x) => x.artist === artistId && x.piece.id === pid); if (post) post.comments++;
       draw(); lastHtml = ""; render();
@@ -2806,10 +2875,11 @@ async function Visitor(code) {
     if (nm && !nm.value.trim()) { nm.focus(); return toast("Add your name so the artist knows who's commenting"); }
     const t = memberSess() ? memberSess().token : await V.ensure();
     if (!t) return toast("No signal right now. Try again when you're connected.");
-    const r = await api(`/show/${code}/comment`, { method: "POST", token: t, body: { id: uid(), artist: aid, piece: pid, body, name: nm ? nm.value.trim() : "" } });
+    const r = await sendComment(code, t, { id: uid(), artist: aid, piece: pid, body, name: nm ? nm.value.trim() : "" }, $("#c-form"));
     if (!r.ok) return toast(r.status === 0 ? "No signal right now. Try again when you're connected." : r.data.error || "Couldn't post that.");
     if (nm && !memberSess()) { V.S.me = { ...(V.S.me || {}), name: nm.value.trim() }; }
     el.value = "";
+    if (r.data.held) { lastHtml = ""; render(); return toast(HELD_NOTE); }
     const ck = aid + "/" + pid; commentCache[ck] = [...(commentCache[ck] || []), r.data.comment];
     const post = FEED && FEED.posts.find((x) => x.artist === aid && x.piece.id === pid);
     if (post) { post.comments++; post.recent = [...(post.recent || []), r.data.comment].slice(-2); }
