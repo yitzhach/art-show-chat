@@ -34,6 +34,17 @@ function normBooth(v) {
 }
 const okEmailish = (s) => /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/.test(s);
 
+// The moment it is h:00 on that calendar day in a time zone (days past the month's end roll over).
+function zonedTime(y, m, d, h, tz) {
+  const guess = Date.UTC(y, m - 1, d, h);
+  const offset = (ts) => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(ts).map((x) => [x.type, x.value]));
+    return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - ts;
+  };
+  const first = guess - offset(guess);
+  return guess - offset(first);
+}
+
 async function sha256(text) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -493,8 +504,12 @@ export class ShowRoom extends DurableObject {
   // One alarm per show for timed work: a reminder two hours before a hold ends, and tidying holds that ended.
   async scheduleAlarm() {
     const now = Date.now();
-    const next = this.sql.exec("SELECT MIN(CASE WHEN reminded = 0 AND until - 7200000 > ? THEN until - 7200000 ELSE until END) AS t FROM holds WHERE status = 'held'", now).one().t;
-    if (next) await this.ctx.storage.setAlarm(Math.max(next, now + 1000));
+    const times = [this.sql.exec("SELECT MIN(CASE WHEN reminded = 0 AND until - 7200000 > ? THEN until - 7200000 ELSE until END) AS t FROM holds WHERE status = 'held'", now).one().t];
+    const show = this.show();
+    const fu = show && this.followupDue(show);
+    if (fu) times.push(fu);
+    const next = Math.min(...times.filter(Boolean));
+    if (Number.isFinite(next)) await this.ctx.storage.setAlarm(Math.max(next, now + 1000));
   }
   async alarm() {
     const where = this.kvGet("where") || {};
@@ -505,11 +520,85 @@ export class ShowRoom extends DurableObject {
       this.sql.exec("UPDATE holds SET reminded = 1 WHERE id = ?", h.id);
       await this.pushTo([h.artist], () => ({ title: `Your hold on ${h.title} ends soon`, body: `${h.name}'s hold ends in under 2 hours. Tap to extend, release or mark it sold.`, url: `/s/${this.code}#holds`, tag: "hold-" + h.id }));
     }
+    const show = this.show();
+    const fu = show && this.followupDue(show);
+    if (fu && fu <= now) { try { await this.runFollowup(show); } catch (e) { console.error("followup", e && e.stack ? e.stack : e); this.kvSet("followup", { ...(this.kvGet("followup") || {}), tries: ((this.kvGet("followup") || {}).tries || 0) + 1 }); } }
     for (const h of this.sql.exec("SELECT * FROM holds WHERE status = 'held' AND until <= ?", now).toArray()) {
       this.sql.exec("UPDATE holds SET status = 'lapsed', updated = ? WHERE id = ?", now, h.id);
       await this.pushTo([h.artist], () => ({ title: `The hold on ${h.title} has ended`, body: `It shows as available again. ${h.name} can still message you.`, url: `/s/${this.code}#holds`, tag: "hold-" + h.id }));
     }
     await this.scheduleAlarm();
+  }
+  // ---------- after the show: each visitor's favorites, and each artist's list of interested people ----------
+  // 9 AM on the day after the last day, in the show's time zone. 0 when there's nothing to schedule.
+  followupAt(show) {
+    if (!show.ends) return 0;
+    const [y, m, d] = show.ends.split("-").map(Number);
+    return zonedTime(y, m, d + 1, 9, show.tz || "America/New_York");
+  }
+  followupDue(show) {
+    const st = this.kvGet("followup") || {};
+    if (show.autoFollowup === false || st.sentAt || (st.tries || 0) >= 3 || !mailReady(this.env)) return 0;
+    return this.followupAt(show);
+  }
+  followupState(show) {
+    const st = this.kvGet("followup") || {};
+    return { at: this.followupAt(show), auto: show.autoFollowup !== false, sentAt: st.sentAt || 0, recaps: st.recaps || 0, artists: st.artists || 0 };
+  }
+  async runFollowup(show) {
+    let recaps = 0;
+    for (let i = 0; i < 20; i++) {
+      const r = await (await this.sendRecaps(show)).json();
+      if (r.error) break;
+      recaps += r.sent || 0;
+      if (!r.left || !r.sent) break;
+    }
+    const artists = await this.mailArtistLists(show);
+    const prev = this.kvGet("followup") || {};
+    const st = { ...prev, sentAt: Date.now(), recaps: (prev.recaps || 0) + recaps, artists: (prev.artists || 0) + artists };
+    this.kvSet("followup", st);
+    return st;
+  }
+  // Everyone who said yes to an artist, people who asked to hold a piece, and buyers who messaged from the QR card.
+  interestedIn(a) {
+    const people = new Map();
+    const add = (key, p, why) => {
+      if (!p.email && !p.phone) return;
+      const x = people.get(key) || { name: p.name || "", email: p.email || "", phone: p.phone || "", why: [] };
+      if (!x.name && p.name) x.name = p.name;
+      if (!x.email && p.email) x.email = p.email;
+      if (!x.phone && p.phone) x.phone = p.phone;
+      if (why && !x.why.includes(why)) x.why.push(why);
+      people.set(key, x);
+    };
+    for (const l of this.artistLeads(a).leads) add(l.id, l, [l.follows ? "Follows you" : "", l.saved.length ? `Saved ${l.saved.slice(0, 3).join(", ")}` : ""].filter(Boolean).join(" · "));
+    for (const h of this.sql.exec("SELECT * FROM holds WHERE artist = ? ORDER BY created", a.id).toArray()) add(h.visitor, h, `Asked to hold ${h.title}${h.status === "sold" ? " (sold)" : ""}`);
+    for (const b of this.sql.exec("SELECT * FROM buyers WHERE artist_id = ? ORDER BY created", a.id).toArray()) add("b:" + b.id, b, "Messaged you from your QR card");
+    return [...people.values()];
+  }
+  async mailArtistLists(show) {
+    const done = new Set(this.kvGet("followupArtists") || []);
+    let sent = 0;
+    for (const a of this.sql.exec("SELECT * FROM members WHERE removed = 0 AND role = 'artist' ORDER BY created").toArray()) {
+      if (done.has(a.id) || !okEmailish(a.email || "")) continue;
+      const people = this.interestedIn(a);
+      if (!people.length) continue;
+      const m = renderMail({
+        intro: `${show.name} is over. Here ${people.length === 1 ? "is the person" : `are the ${people.length} people`} who wanted to hear from you, while they still remember your booth.`,
+        blocks: people.slice(0, 150).map((p) => ({ who: p.name || "A visitor", text: [p.why.join(" · "), [p.email, p.phone].filter(Boolean).join(" · ")].filter(Boolean).join("\n") })),
+        cta: "Open your list in Show Chat",
+        ctaUrl: `${this.origin}/s/${this.code}#insights`,
+        footer: ["Only people who followed you, said yes to hearing from artists, asked to hold a piece, or messaged you are listed.", "A short, personal note works best: thank them, and mention the piece they liked."],
+      });
+      const r = await sendMail(this.env, { to: a.email, subject: `Your follow-up list from ${show.name}`, ...m, tag: "artist-list" });
+      if (r.ok) { sent++; done.add(a.id); this.kvSet("followupArtists", [...done]); }
+    }
+    return sent;
+  }
+  async followupSend(show) {
+    if (!mailReady(this.env)) return err("Follow-up emails are off until email is set up for Show Chat.", 409);
+    const st = await this.runFollowup(show);
+    return json({ followup: this.followupState(show), sent: st });
   }
   visitorConfirm(v) {
     this.sql.exec("UPDATE visitors SET confirmed = 1, last_active = ? WHERE id = ?", Date.now(), v.id);
@@ -647,6 +736,16 @@ export class ShowRoom extends DurableObject {
   }
   insights(me, show) {
     const st = this.artistStats(me);
+    const { leads, followers } = this.artistLeads(me, st);
+    const sales = this.sql.exec("SELECT * FROM sales WHERE artist = ? ORDER BY created DESC LIMIT 200", me.id).toArray().map((x) => this.publicSale(x));
+    return json({
+      savers: st.savers.size, visits: st.visits, perPiece: st.perPiece, boothHearts: st.boothHearts, snaps: st.snaps, early: st.early,
+      pieces: st.pieces, hours: st.hours, rank: this.rankOf(me), leads: leads.slice(0, 500), sales, followers, holds: this.holdsFor(me.id),
+      commission: show.commission || 0, salesShared: !!(show.commission || me.share_sales),
+    });
+  }
+  // People who said yes to hearing from this artist: followers, and visitors who saved their work and ticked "artists may contact me".
+  artistLeads(me, st = this.artistStats(me)) {
     const title = (id) => { const pc = st.pieces.find((x) => x.id === id); return pc ? pc.title : ""; };
     const leads = [];
     // Following an artist is a yes to hearing from that artist.
@@ -663,12 +762,7 @@ export class ShowRoom extends DurableObject {
       });
     }
     leads.sort((x, y) => y.last - x.last);
-    const sales = this.sql.exec("SELECT * FROM sales WHERE artist = ? ORDER BY created DESC LIMIT 200", me.id).toArray().map((x) => this.publicSale(x));
-    return json({
-      savers: st.savers.size, visits: st.visits, perPiece: st.perPiece, boothHearts: st.boothHearts, snaps: st.snaps, early: st.early,
-      pieces: st.pieces, hours: st.hours, rank: this.rankOf(me), leads: leads.slice(0, 500), sales, followers: followed.size, holds: this.holdsFor(me.id),
-      commission: show.commission || 0, salesShared: !!(show.commission || me.share_sales),
-    });
+    return { leads, followers: followed.size };
   }
   publicSale(x) {
     return { id: x.id, piece: x.piece, title: x.title, amount: x.amount, currency: x.currency, source: x.source, commissionRate: x.commission_rate, commission: Math.round(x.amount * x.commission_rate / 100), status: x.status, note: x.note, created: x.created };
@@ -740,7 +834,7 @@ export class ShowRoom extends DurableObject {
       WHERE s.commission_rate > 0 OR m.share_sales = 1 ORDER BY s.created DESC LIMIT 1000`).toArray();
     const sales = saleRows.map((x) => ({ ...this.publicSale(x), artist: x.artist_name, booth: x.artist_booth || "" }));
     const salesTotals = { count: sales.length, amount: sales.reduce((t, x) => t + x.amount, 0), commission: sales.reduce((t, x) => t + x.commission, 0) };
-    return json({ show: this.showInfo(show), totals, entry, booths, hours, contacts, shared, sales, salesTotals, mailOn: mailReady(this.env) });
+    return json({ show: this.showInfo(show), totals, entry, booths, hours, contacts, shared, sales, salesTotals, mailOn: mailReady(this.env), followup: this.followupState(show) });
   }
   contactsCsv(show) {
     const q = (s) => `"${String(s == null ? "" : s).replace(/"/g, '""')}"`;
@@ -777,7 +871,7 @@ export class ShowRoom extends DurableObject {
         blocks,
         cta: "See your favorites and message the artists",
         ctaUrl: `${this.origin}/v/${this.code}?k=${v.link_key}#saved`,
-        footer: ["You asked for this recap in the Show Chat app at the show. This is the only email it sends you."],
+        footer: ["You asked for this recap in the Show Chat app at the show. It's sent once."],
       });
       const r = await sendMail(this.env, { to: v.email, subject: `Your favorites from ${show.name}`, ...m, tag: "recap" });
       if (r.ok) { sent++; this.sql.exec("UPDATE visitors SET recap_sent = ? WHERE id = ?", Date.now(), v.id); } else skipped++;
@@ -910,6 +1004,7 @@ export class ShowRoom extends DurableObject {
       if (path === "/data/contacts-csv") return this.contactsCsv(show);
       if (path === "/map" && method === "POST") return this.setMap(p.row, await readJson(req));
       if (path === "/recap/send" && method === "POST") return this.sendRecaps(show);
+      if (path === "/followup/send" && method === "POST") return this.followupSend(show);
       return err("Not found", 404);
     } catch (e) {
       console.error(e && e.stack ? e.stack : e);
@@ -920,7 +1015,7 @@ export class ShowRoom extends DurableObject {
   showInfo(show) {
     const artists = this.sql.exec("SELECT COUNT(*) AS n FROM members WHERE removed = 0 AND role = 'artist'").one().n;
     const map = this.kvGet("map");
-    return { code: this.code, name: show.name, venue: show.venue || "", dates: show.dates || "", artists, mail: mailReady(this.env), map: map && map.img ? map : null, commission: show.commission || 0, artistsPost: show.artistsPost !== false };
+    return { code: this.code, name: show.name, venue: show.venue || "", dates: show.dates || "", artists, mail: mailReady(this.env), map: map && map.img ? map : null, commission: show.commission || 0, artistsPost: show.artistsPost !== false, ends: show.ends || "", tz: show.tz || "", autoFollowup: show.autoFollowup !== false };
   }
 
   async init(body) {
@@ -994,10 +1089,14 @@ export class ShowRoom extends DurableObject {
     if (body.venue !== undefined) next.venue = clean(body.venue, LIMITS.venue);
     if (body.dates !== undefined) next.dates = clean(body.dates, LIMITS.dates);
     if (body.artistsPost !== undefined) next.artistsPost = !!body.artistsPost;
+    // The last day of the show and its time zone, so follow-up goes out the morning after.
+    if (body.ends !== undefined) next.ends = /^\d{4}-\d{2}-\d{2}$/.test(String(body.ends)) ? String(body.ends) : "";
+    if (body.tz !== undefined) { try { new Intl.DateTimeFormat("en-US", { timeZone: String(body.tz) }); next.tz = String(body.tz).slice(0, 60); } catch {} }
+    if (body.autoFollowup !== undefined) next.autoFollowup = !!body.autoFollowup;
     if (body.commission !== undefined) { const c = Number(body.commission); next.commission = Number.isFinite(c) && c > 0 ? Math.min(50, Math.round(c * 10) / 10) : 0; }
     this.kvSet("show", next);
     this.pokeSync(this.sql.exec("SELECT id FROM members WHERE removed = 0").toArray().map((r) => r.id));
-    return json({ show: this.showInfo(next) });
+    return this.scheduleAlarm().then(() => json({ show: this.showInfo(next) }));
   }
 
   updateMe(me, body) {

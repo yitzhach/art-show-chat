@@ -1667,7 +1667,7 @@ function ChatApp(code, sess) {
         ${i.rank ? `<p class="hint">You're <b>#${i.rank.place} of ${i.rank.of}</b> booths at this show for visitors saving their work. Other artists' numbers stay private.</p>` : ""}
         ${i.early ? `<div class="card tint"><p class="hint"><b>${i.early} visitor${i.early === 1 ? "" : "s"} saved your booth before you joined.</b> They're counted here now.</p></div>` : ""}
         <div class="card"><h3>Your pieces</h3><p class="small">Saves are hearts from visitors. Asks are buyer messages about the piece.</p>${piecesHtml}</div>
-        <div class="card"><h3>Want to hear from you${i.leads.length ? ` (${i.leads.length})` : ""}</h3>${leadsHtml}</div>
+        <div class="card"><h3>Want to hear from you${i.leads.length ? ` (${i.leads.length})` : ""}</h3>${leadsHtml}${S.show.mail ? `<p class="small">${S.me.email ? `The morning after the show, this list comes to ${esc(S.me.email)}, with people who asked to hold a piece and buyers who messaged you.` : `Add your email under You and this list comes to you by email the morning after the show.`}</p>` : ""}</div>
         <div class="card"><h3>Busiest hours at your booth</h3>${hourBars(i.hours)}</div>
         <form class="card" id="sale-form"><h3>Record a sale</h3>
           <p class="small">${i.commission ? `${esc(S.show.name)} takes a ${i.commission}% commission, so sales you record here are shared with the show.` : i.salesShared ? "You chose to share recorded sales with the show." : "Only you see your sales unless you choose to share them below."} No payment happens here.</p>
@@ -1684,6 +1684,21 @@ function ChatApp(code, sess) {
           ${i.commission ? "" : `<label class="check"><input type="checkbox" data-pref="shareSales" ${me.shareSales ? "checked" : ""}> Share my recorded sales with the show</label>`}
         </div>
       </div></div></section>`;
+  }
+  // After the show: visitors get their favorites, artists get their list of interested people, the morning after the last day.
+  function followupCard(d, t) {
+    const f = d.followup || {}, sh = d.show;
+    const when = (ts) => new Date(ts).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    const status = f.sentAt ? `Sent ${when(f.sentAt)}: ${f.recaps} favorites recap${f.recaps === 1 ? "" : "s"} and ${f.artists} artist list${f.artists === 1 ? "" : "s"}.`
+      : !d.mailOn ? "Email is off until a sender is set up for Show Chat. Nothing is sent until then."
+      : !f.at ? "Add the last day of the show to schedule it."
+      : f.auto ? `Goes out by itself ${when(f.at)}.` : "Automatic sending is off. Use Send now when you're ready.";
+    return `<form class="card" id="fu-form"><h3>After the show</h3>
+      <p class="small">The morning after the last day: each visitor who asked gets their favorites with photos, prices and a link to message the artist (${t.recapWanted} so far), and each artist gets an email with everyone who wanted to hear from them: followers, people who asked to hold a piece, and buyers who messaged.</p>
+      <div class="row2"><div class="field"><label class="label" for="fu-ends">Last day of the show</label><input class="input" id="fu-ends" type="date" value="${esc(sh.ends || "")}"></div>
+        <label class="check" style="align-self:end"><input type="checkbox" id="fu-auto" ${f.auto !== false ? "checked" : ""}> Send automatically at 9 AM</label></div>
+      <p class="small fu-status"><b>${esc(status)}</b></p>
+      <div class="btnrow"><button class="btn small ghost">Save</button>${d.mailOn ? `<button type="button" class="btn small" data-act="followup-send">Send now</button>` : ""}</div></form>`;
   }
   function vVisitors() {
     const d = S.data;
@@ -1712,8 +1727,7 @@ function ChatApp(code, sess) {
         <div class="card"><h3>Visitor contacts</h3><p class="small">${t.shareShow} visitor${t.shareShow === 1 ? "" : "s"} said yes to sharing their contact with the show. Only those are listed.</p>
           ${d.contacts.slice(0, 15).map((c) => `<div class="insrow"><span class="grow"><b>${esc(c.name || "Visitor")}</b><span class="small">${esc([c.email, c.phone].filter(Boolean).join(" · "))} · ${c.saves} saved</span></span></div>`).join("")}
           ${d.contacts.length ? `<div class="btnrow"><a class="btn small ghost" href="${esc(`${API_BASE}/api/show/${code}/data/contacts-csv?t=${encodeURIComponent(token)}`)}" download>Download all (CSV)</a></div>` : ""}</div>
-        <div class="card"><h3>Favorites recap</h3><p class="small">${t.recapWanted} visitor${t.recapWanted === 1 ? "" : "s"} asked for their favorites by email after the fair${t.recapSent ? `, ${t.recapSent} sent` : ""}.</p>
-          ${d.mailOn ? `<button class="btn small" data-act="recap-send">Send recap emails now</button>` : `<p class="small">Recap emails are off until email is set up for Show Chat. Nothing is sent until then.</p>`}</div>
+        ${followupCard(d, t)}
         ${d.shared.length ? `<div class="card"><h3>Artists sharing their results</h3>${d.shared.map((a) => `<div class="insrow"><span class="booth">${esc(a.booth)}</span><span class="grow"><b>${esc(a.name)}</b><span class="small">${a.savers} saved · ${a.visits} stopped by · ${a.buyerChats} buyer chats${a.pieces.length ? ` · top: ${esc(a.pieces[0].title)}` : ""}</span></span></div>`).join("")}</div>` : ""}
         <div class="card"><h3>Sales and commission</h3>
           ${d.show.commission ? `<p class="small">Commission is set to ${d.show.commission}%. Artists see that sales they record are shared with the show.</p>` : `<p class="small">Only sales artists choose to share show here. If the show takes a commission, set it under You › Show details.</p>`}
@@ -2101,10 +2115,10 @@ function ChatApp(code, sess) {
       toast(act === "map-add" ? "Map added. Visitors see it now." : "Map removed");
       return loadData();
     }
-    if (act === "recap-send") {
-      if (!confirm(`Email every visitor who asked for their favorites recap now? Each person gets it once.`)) return;
-      const r = await api(`/show/${code}/recap/send`, { method: "POST", token, timeout: 60000 });
-      toast(r.ok ? `Sent ${r.data.sent} recap email${r.data.sent === 1 ? "" : "s"}${r.data.left ? `, ${r.data.left} left: press again` : ""}` : r.data.error || "Couldn't send.");
+    if (act === "followup-send") {
+      if (!confirm("Send the after-show emails now? Each visitor who asked gets their favorites once, and each artist gets their list once.")) return;
+      const r = await api(`/show/${code}/followup/send`, { method: "POST", token, timeout: 90000 });
+      toast(r.ok ? `Sent: ${r.data.followup.recaps} recap${r.data.followup.recaps === 1 ? "" : "s"} and ${r.data.followup.artists} artist list${r.data.followup.artists === 1 ? "" : "s"} so far` : r.data.error || "Couldn't send.");
       return loadData();
     }
     if (act === "hold") {
@@ -2221,6 +2235,12 @@ function ChatApp(code, sess) {
       if (!r.ok) return toast(r.data.error || "Couldn't record the sale.");
       toast(r.data.sale.piece ? "Sale recorded and marked sold" : "Sale recorded");
       sync(); return loadIns();
+    }
+    if (f.id === "fu-form") {
+      let tz = ""; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch {}
+      const r = await api(`/show/${code}/show`, { method: "POST", token, body: { ends: $("#fu-ends").value, autoFollowup: $("#fu-auto").checked, tz } });
+      if (!r.ok) return toast(r.data.error || "Couldn't save. Check your signal.");
+      S.show = r.data.show; toast("Saved"); return loadData();
     }
     if (f.id === "show-form") {
       const r = await api(`/show/${code}/show`, { method: "POST", token, body: { name: $("#sh-name").value, venue: $("#sh-venue").value, dates: $("#sh-dates").value, artistsPost: $("#sh-artists").checked, commission: $("#sh-comm") ? $("#sh-comm").value : undefined } });
