@@ -75,7 +75,16 @@ async function scenario(vars, label, check) {
     await j(`/api/show/${show}/hold/decide`, { method: "POST", t: a.data.token, body: { id: hr.data.hold.id, do: "hold", hours: 24 } });
     await wait(600);
     const holdMail = sent.slice(beforeHold);
-    await check({ info: info.data, afterStart, afterReply, all: sent.slice(), recap1, recap2, recapMail, follow1, followMail, holdMail });
+    // After the show: the last day was three days ago, so setting it schedules the follow-up right away.
+    const beforeFu = sent.length;
+    const ends = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10);
+    const setEnds = await j(`/api/show/${show}/show`, { method: "POST", t: c.data.token, body: { ends, tz: "America/New_York", autoFollowup: true } });
+    await wait(4000);
+    const fuData = (await j(`/api/show/${show}/data`, { t: c.data.token })).data;
+    const fuAgain = await j(`/api/show/${show}/followup/send`, { method: "POST", t: c.data.token });
+    await wait(400);
+    const fuMail = sent.slice(beforeFu);
+    await check({ setEnds, fuData, fuAgain, fuMail,  info: info.data, afterStart, afterReply, all: sent.slice(), recap1, recap2, recapMail, follow1, followMail, holdMail });
   } finally {
     try { process.kill(-w.pid); } catch { w.kill(); }
     await wait(800);
@@ -95,13 +104,14 @@ await scenario({ OWNER_EMAIL: "owner@example.com" }, "owner only", async ({ info
   ok(!!mv && /Yes it is!/.test(mv.text), "text-me email carries the whole conversation");
   ok(all.every((m) => m.auth === "Bearer re_test"), "uses the API key");
 });
-await scenario({ OWNER_EMAIL: "owner@example.com" }, "recap off", async ({ recap1, recapMail, follow1, followMail, holdMail }) => {
+await scenario({ OWNER_EMAIL: "owner@example.com" }, "recap off", async ({ recap1, recapMail, follow1, followMail, holdMail, fuData, fuMail, fuAgain }) => {
   ok(recap1.status === 409 && recapMail.length === 0, "with only the owner email set up, recap emails stay off and nothing is sent");
   ok(follow1.status === 200 && followMail.length === 0, "following works with email off, and no welcome email is sent");
   ok(holdMail.length === 0, "hold requests send no email without a verified sender");
+  ok(fuMail.length === 0 && fuData.followup.sentAt === 0 && fuAgain.status === 409, "without a verified sender, the after-show emails aren't scheduled or sent");
 });
 
-await scenario({ MAIL_FROM: "Show Chat <chat@example.com>" }, "full", async ({ info, afterStart, afterReply, recap1, recap2, recapMail, follow1, followMail, holdMail }) => {
+await scenario({ MAIL_FROM: "Show Chat <chat@example.com>" }, "full", async ({ info, afterStart, afterReply, recap1, recap2, recapMail, follow1, followMail, holdMail, setEnds, fuData, fuMail, fuAgain }) => {
   ok(info.show.mail === true, "with a verified sender, the app knows email is on");
   const confirm = afterStart.find((m) => m.to[0] === "pat@example.com");
   ok(!!confirm && /\/b\/.+\?k=/.test(confirm.text), "buyer gets a confirmation with their private link");
@@ -121,6 +131,14 @@ await scenario({ MAIL_FROM: "Show Chat <chat@example.com>" }, "full", async ({ i
   const ha = holdMail.find((m) => m.to[0] === "maya@example.com");
   ok(!!ha && /Hold request: Tall blue vase/.test(ha.subject) && /Kim asked you to hold/.test(ha.text) && /Back at 3/.test(ha.text), "an artist without app alerts gets the hold request by email, with the note");
   const hk = holdMail.find((m) => m.to[0] === "kim@example.com");
+  ok(setEnds.data.show.ends && setEnds.data.show.autoFollowup === true, "the director sets the last day of the show");
+  const list = fuMail.find((m) => m.to[0] === "maya@example.com" && /follow-up list/.test(m.subject));
+  ok(!!list && fuData.followup.sentAt > 0, "the morning after the last day, the follow-up goes out by itself");
+  ok(!!list && /Fan/.test(list.text) && /Follows you/.test(list.text) && /fan@example.com/.test(list.text), "Maya's list has her follower");
+  ok(!!list && /Kim/.test(list.text) && /Asked to hold Tall blue vase/.test(list.text), "and the person who asked to hold the vase");
+  ok(!!list && /Pat/.test(list.text) && /Messaged you from your QR card/.test(list.text) && /pat@example.com/.test(list.text), "and the buyer who messaged from her QR card");
+  ok(!!list && !/visitor@example.com/.test(list.text), "visitors who only saved work, without saying yes to artists, aren't on it");
+  ok(fuAgain.status === 200 && fuMail.filter((m) => /follow-up list/.test(m.subject)).length === 1, "pressing Send now afterwards doesn't send the artist list twice");
   ok(!!hk && /Maya Lin is holding Tall blue vase for you/.test(hk.subject) && hk.reply_to === "maya@example.com" && /\/v\/.+\?k=.+#saved/.test(hk.text), "the visitor gets the answer by email, can reply to the artist, and has a link back");
 });
 
