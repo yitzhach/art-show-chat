@@ -1657,16 +1657,16 @@ function ChatApp(code, sess) {
     if (Date.now() - (S.insAt || 0) > 30000) setTimeout(loadIns, 0);
     const me = S.me;
     const piecesHtml = i.pieces.length ? i.pieces.map((p) => `<div class="insrow"><img src="${esc(imgUrl(code, p.thumb))}" alt="" loading="lazy"><span class="grow"><b>${esc(p.title)}</b><span class="small">${esc([p.price, p.sold ? "Sold" : ""].filter(Boolean).join(" · "))}</span></span><span class="insn">${HEART(true)} ${p.saves}</span><span class="insn">${p.asks} ask${p.asks === 1 ? "" : "s"}</span></div>`).join("") : `<p class="small">Add piece photos so visitors can save them. <a href="#booth" data-go="booth">Add photos</a></p>`;
-    const leadsHtml = i.leads.length ? i.leads.map((l) => `<div class="lead"><span class="grow"><b>${esc(l.name || "A visitor")}</b><span class="small">Saved ${esc(l.saved.slice(0, 4).join(", "))}${l.saved.length > 4 ? ` and ${l.saved.length - 4} more` : ""}</span></span>
-        <span class="btnrow">${l.phone ? `<a class="btn small ghost" href="${esc(smsHref(l.phone, `Hi${l.name ? " " + l.name.split(/\s+/)[0] : ""}, it's ${S.me.name} from ${S.show.name}. Thanks for saving my work!`))}">Text</a>` : ""}${l.email ? `<a class="btn small ghost" href="${esc(mailHref(l.email, `From ${S.me.name} at ${S.show.name}`, `Hi${l.name ? " " + l.name.split(/\s+/)[0] : ""},\n\nThanks for saving my work at ${S.show.name}.\n\n${S.me.name}`))}">Email</a>` : ""}</span></div>`).join("") : `<p class="small">Visitors who save your work and say yes to hearing from artists show up here.</p>`;
+    const leadsHtml = i.leads.length ? i.leads.map((l) => `<div class="lead"><span class="grow"><b>${esc(l.name || "A visitor")}</b><span class="small">${[l.follows ? "Follows you" : "", l.saved.length ? `Saved ${esc(l.saved.slice(0, 4).join(", "))}${l.saved.length > 4 ? ` and ${l.saved.length - 4} more` : ""}` : ""].filter(Boolean).join(" · ")}</span></span>
+        <span class="btnrow">${l.phone ? `<a class="btn small ghost" href="${esc(smsHref(l.phone, `Hi${l.name ? " " + l.name.split(/\s+/)[0] : ""}, it's ${S.me.name} from ${S.show.name}. Thanks for saving my work!`))}">Text</a>` : ""}${l.email ? `<a class="btn small ghost" href="${esc(mailHref(l.email, `From ${S.me.name} at ${S.show.name}`, `Hi${l.name ? " " + l.name.split(/\s+/)[0] : ""},\n\nThanks for saving my work at ${S.show.name}.\n\n${S.me.name}`))}">Email</a>` : ""}</span></div>`).join("") : `<p class="small">Visitors who follow you, or save your work and say yes to hearing from artists, show up here.</p>`;
     const sold = i.sales.reduce((t, x) => t + x.amount, 0);
     return `<section class="screen">${subBar("Visitor favorites", esc(S.show.name))}
       <div class="scroll"><div class="pad">
-        <div class="stats">${tile(i.savers, "saved your work")}${tile(i.visits, "stopped by")}${tile(i.leads.length, "want to hear from you")}</div>
+        <div class="stats">${tile(i.savers, "saved your work")}${tile(i.followers || 0, i.followers === 1 ? "follows you" : "follow you")}${tile(i.visits, "stopped by")}</div>
         ${i.rank ? `<p class="hint">You're <b>#${i.rank.place} of ${i.rank.of}</b> booths at this show for visitors saving their work. Other artists' numbers stay private.</p>` : ""}
         ${i.early ? `<div class="card tint"><p class="hint"><b>${i.early} visitor${i.early === 1 ? "" : "s"} saved your booth before you joined.</b> They're counted here now.</p></div>` : ""}
         <div class="card"><h3>Your pieces</h3><p class="small">Saves are hearts from visitors. Asks are buyer messages about the piece.</p>${piecesHtml}</div>
-        <div class="card"><h3>Want to hear from you</h3>${leadsHtml}</div>
+        <div class="card"><h3>Want to hear from you${i.leads.length ? ` (${i.leads.length})` : ""}</h3>${leadsHtml}</div>
         <div class="card"><h3>Busiest hours at your booth</h3>${hourBars(i.hours)}</div>
         <form class="card" id="sale-form"><h3>Record a sale</h3>
           <p class="small">${i.commission ? `${esc(S.show.name)} takes a ${i.commission}% commission, so sales you record here are shared with the show.` : i.salesShared ? "You chose to share recorded sales with the show." : "Only you see your sales unless you choose to share them below."} No payment happens here.</p>
@@ -2414,7 +2414,7 @@ async function Buyer(code, artistId) {
         <div class="ig-stats"><span><b>${g.pieces.length}</b><span>piece${g.pieces.length === 1 ? "" : "s"}</span></span><span><b>${nc}</b><span>comment${nc === 1 ? "" : "s"}</span></span><span><b>${a.booth ? esc(a.booth) : sold}</b><span>${a.booth ? "booth" : "sold"}</span></span></div></div>
       <div class="ig-name"><h3>${esc(a.name)}</h3><div class="md">${esc([a.medium, B.show && B.show.name].filter(Boolean).join(" · "))}</div></div>
       ${a.bio ? `<p class="ig-bio">${linkify(a.bio)}</p>` : ""}
-      <div class="ig-btns"><button type="button" class="btn small" data-focus-msg>Message</button>${a.instagram ? `<a class="btn small ghost" href="https://instagram.com/${encodeURIComponent(a.instagram)}" target="_blank" rel="noopener">@${esc(a.instagram)}</a>` : `<span class="btn small ghost" aria-hidden="true" style="visibility:hidden"></span>`}${boothHeart()}</div>`;
+      <div class="ig-btns"><button type="button" class="btn small" data-focus-msg>Message</button>${sessions()[code] ? "" : followBtn(V, a)}${a.instagram ? `<a class="btn small ghost" href="https://instagram.com/${encodeURIComponent(a.instagram)}" target="_blank" rel="noopener">@${esc(a.instagram)}</a>` : ""}${boothHeart()}</div>`;
   }
   // Comment counts per piece come from the show's gallery feed.
   let FEED = feedCache[code] || store.get("asc.feed." + code, null);
@@ -2586,6 +2586,7 @@ async function Buyer(code, artistId) {
           ${thread()}
           ${needContact && s ? `<form class="oq" id="contact"><p class="label" style="color:var(--accent)">Get ${esc(first())}'s reply by text</p><input class="input" id="c-phone" type="tel" autocomplete="tel" placeholder="Your phone" maxlength="30"><input class="input" id="c-email" type="email" autocomplete="email" placeholder="Or your email" maxlength="120"><button class="btn small">Save</button></form>` : ""}
           ${s && B.alerts !== "on" && (pushSupported() || isIOS()) ? `<button class="btn ghost small" id="b-alerts">${ICON.bell} Get a notification when ${esc(first())} replies</button>` : ""}
+          ${s && !sessions()[code] && !V.follows(artistId) ? `<button class="btn ghost small" data-follow>Follow ${esc(first())} for news of new work</button>` : ""}
           ${s ? carryOn() : ""}
           ${s ? `<button class="btn ghost small" id="b-save">Save this conversation (copy your private link)</button>` : ""}
         </div></div>
@@ -2645,6 +2646,7 @@ async function Buyer(code, artistId) {
       if (on) toast("Saved to your favorites");
       return;
     }
+    if (e.target.closest("[data-follow]")) return followFlow(V, A(), !!(B.show && B.show.mail));
     if (e.target.closest("[data-bfav-booth]")) {
       const n = boothN(), on = !V.isFav("b:" + n);
       V.setFav({ type: "booth", booth: n, artist: artistId, on }, { type: "booth", booth: n, artist: { id: artistId, name: A().name, booth: A().booth } });
@@ -2778,11 +2780,51 @@ function visitorState(code) {
     return r;
   }
   function adopt(k) { if (k && k !== S.token) { S.token = k; save(); } }
+  const follows = (aid) => !!(S.me && (S.me.follows || []).some((x) => x.id === aid));
+  async function follow(aid, on, extra = {}) {
+    const t = await ensure();
+    if (!t) return { ok: false, data: { error: "No signal right now. Try again when you're connected." } };
+    const r = await api(`/show/${code}/visitor/follow`, { method: "POST", token: t, body: { artist: aid, on, ...extra } });
+    if (r.ok) { S.me = r.data.visitor; save(); emit(); }
+    return r;
+  }
   addEventListener("online", () => { tries = 0; flush(); sync(); });
-  const api_ = { S, ensure, sync, flush, setFav, isFav, visit, update, adopt, on: (fn) => listeners.add(fn), off: (fn) => listeners.delete(fn), link: () => (S.token ? `${SITE}/v/${code}?k=${S.token}#saved` : "") };
+  const api_ = { S, ensure, sync, flush, setFav, isFav, visit, update, adopt, follows, follow, on: (fn) => listeners.add(fn), off: (fn) => listeners.delete(fn), link: () => (S.token ? `${SITE}/v/${code}?k=${S.token}#saved` : "") };
   visitorStates[code] = api_;
   if (S.ops.length) setTimeout(flush, 300);
   return api_;
+}
+
+// Follow an artist with just an email: one tap when we already have it, otherwise a short sheet that asks.
+function followBtn(V, a, cls = "btn small") {
+  const on = V.follows(a.id);
+  return `<button type="button" class="${cls} ${on ? "ghost" : ""} followbtn" data-follow="${esc(a.id)}" aria-pressed="${on}">${on ? "Following" : "Follow"}</button>`;
+}
+async function followFlow(V, a, mailOn) {
+  const first = String(a.name || "the artist").split(/\s+/)[0];
+  const fail = (r) => toast(r.data.error || "Couldn't do that. Check your signal.");
+  if (V.follows(a.id)) {
+    if (!confirm(`Stop following ${a.name}?`)) return;
+    const r = await V.follow(a.id, false);
+    return r.ok ? toast(`You stopped following ${first}`) : fail(r);
+  }
+  const done = () => toast(`Following ${first}. You'll hear when there's new work.${mailOn && !(V.S.me || {}).confirmed ? " Check your email to confirm." : ""}`);
+  if ((V.S.me || {}).email) { const r = await V.follow(a.id, true); return r.ok ? done() : fail(r); }
+  const me = V.S.me || {};
+  const w = openSheet(`<form class="followform" id="follow-form"><div class="sheet-hero"><h3>Follow ${esc(a.name)}</h3><p class="hint">Hear when ${esc(first)} has new work or a new show. Just your email, no account.</p></div>
+    <div class="field"><label class="label" for="fl-email">Email</label><input class="input" id="fl-email" type="email" autocomplete="email" maxlength="120" required placeholder="you@email.com"></div>
+    <div class="field"><label class="label" for="fl-name">Your name (optional)</label><input class="input" id="fl-name" autocomplete="name" maxlength="60" value="${esc(me.name || "")}"></div>
+    <p class="small">${esc(first)} will see your email. You can stop following any time.</p>
+    <button class="btn" id="fl-go">Follow ${esc(first)}</button><button type="button" class="btn plain" data-sheet-close>Not now</button></form>`, { label: "Follow " + a.name });
+  const form = w.querySelector("#follow-form");
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = form.querySelector("#fl-go"); btn.disabled = true;
+    const r = await V.follow(a.id, true, { email: form.querySelector("#fl-email").value.trim(), name: form.querySelector("#fl-name").value.trim() });
+    btn.disabled = false;
+    if (!r.ok) return fail(r);
+    closeSheet(); done();
+  });
 }
 
 async function Visitor(code) {
@@ -2790,6 +2832,11 @@ async function Visitor(code) {
   const k = takeKeyFromUrl();
   if (k) V.adopt(k);
   if (!V.S.via) { V.S.via = "show"; }
+  // The link in the welcome email confirms the address.
+  if (new URLSearchParams(location.search).get("confirm")) {
+    history.replaceState(null, "", location.pathname + location.hash);
+    if (V.S.token) api(`/show/${code}/visitor/confirm`, { method: "POST", token: V.S.token }).then((r) => { if (r.ok) { V.S.me = r.data.visitor; toast("Thanks, your email is confirmed"); V.sync(); } });
+  }
   const CK = "asc.vinfo." + code;
   const info = store.get(CK, {});
   const I = { show: info.show || null, booths: info.booths || [], news: info.news || [], booth: info.boothCache || {}, online: true };
@@ -2964,7 +3011,7 @@ async function Visitor(code) {
       <div class="scroll"><div class="pad">
         <div class="boothhead">${avatar(a, "lg")}<span class="grow"><h3>${esc(a.name)}</h3><span class="small">${esc(a.medium || "")}</span></span>${boothFav}</div>
         ${g && g.booth.length ? `<div class="bstrip">${g.booth.map((x) => `<button type="button" class="bshot" data-photo="${esc(imgUrl(code, x.img))}" aria-label="Open booth photo"><img src="${esc(imgUrl(code, x.thumb || x.img))}" alt="" loading="lazy"></button>`).join("")}</div>` : ""}
-        <a class="btn" href="${esc(artistLink(a))}">Message ${esc(first(a.name))}</a>
+        <div class="msgfollow"><a class="btn" href="${esc(artistLink(a))}">Message ${esc(first(a.name))}</a>${memberSess() ? "" : followBtn(V, a, "btn")}</div>
         <div class="gallery">${pcs}</div>
         <div class="card"><p class="label">Your own photos</p>${snapsFor(n)}</div>
       </div></div></section>`;
@@ -3014,6 +3061,7 @@ async function Visitor(code) {
         <label class="check"><input type="checkbox" id="vm-show" ${me.shareShow ? "checked" : ""}> Share my contact with ${esc(I.show.name)} for future show news</label>
         <p class="small">Each one is up to you. Artists and the show only see your contact if you tick their box.</p>
         <button class="btn">Save</button>
+        ${(me.follows || []).length ? `<div class="card"><p class="label">Artists you follow</p>${me.follows.map((a) => `<div class="insrow"><span class="grow"><b>${esc(a.name)}</b>${a.booth ? ` <span class="booth">${esc(a.booth)}</span>` : ""}</span><button type="button" class="linkbtn" data-unfollow="${esc(a.id)}">Stop following</button></div>`).join("")}<p class="small">They see your email and can send you news of new work.</p></div>` : ""}
         ${V.S.token ? `<div class="card"><p class="label">Your favorites on another phone</p><p class="small">This private link opens your favorites anywhere. Keep it to yourself.</p><button type="button" class="btn small ghost" data-vcopy>Copy my private link</button></div>` : ""}
       </form></div></section>`;
   }
@@ -3045,8 +3093,10 @@ async function Visitor(code) {
   addEventListener("online", () => { loadInfo().then(render); });
 
   app.addEventListener("click", async (e) => {
-    const t = e.target.closest("[data-vgo],[data-fav-booth],[data-fav-piece],[data-unfav],[data-unsnap],[data-snap],[data-vcopy],[data-vtab],[data-like],[data-open-post],[data-c-del],[data-vnews],[data-vinstall],[data-vintro]");
+    const t = e.target.closest("[data-vgo],[data-fav-booth],[data-fav-piece],[data-unfav],[data-unsnap],[data-snap],[data-vcopy],[data-vtab],[data-like],[data-open-post],[data-c-del],[data-vnews],[data-vinstall],[data-vintro],[data-follow],[data-unfollow]");
     if (!t) return;
+    if (t.dataset.follow) { const d = I.booth[normBooth(view().slice(2))] || {}; if (d.artist) followFlow(V, d.artist, I.show.mail); return; }
+    if (t.dataset.unfollow) { const a = ((V.S.me || {}).follows || []).find((x) => x.id === t.dataset.unfollow); if (a) followFlow(V, a, I.show.mail); return; }
     if (t.dataset.vintro !== undefined) { store.set("asc.vintro", Date.now()); const c = t.closest(".intro"); if (c) c.remove(); return; }
     if (t.dataset.vtab) { const to = t.dataset.vtab === "home" ? "" : t.dataset.vtab; if (view() === to || (to === "" && view() === "home")) { const sc = $(".scroll", app); if (sc) sc.scrollTo({ top: 0, behavior: "smooth" }); return; } history.replaceState(null, "", location.pathname + location.search + (to ? "#" + to : "")); return render(); }
     if (t.dataset.like) return toggleLike(t.dataset.like);

@@ -168,6 +168,8 @@ export class ShowRoom extends DurableObject {
       CREATE TABLE IF NOT EXISTS comments (
         id TEXT PRIMARY KEY, artist TEXT, piece TEXT, author TEXT, name TEXT DEFAULT '', body TEXT, ts INTEGER, removed INTEGER DEFAULT 0);
       CREATE INDEX IF NOT EXISTS comments_piece ON comments(artist, piece, ts);
+      CREATE TABLE IF NOT EXISTS follows (visitor TEXT, artist TEXT, created INTEGER, PRIMARY KEY (visitor, artist));
+      CREATE INDEX IF NOT EXISTS follows_artist ON follows(artist);
     `);
     // Columns added after the first release.
     for (const sql of [
@@ -182,6 +184,9 @@ export class ShowRoom extends DurableObject {
       "ALTER TABLE members ADD COLUMN share_sales INTEGER DEFAULT 0",
       // Why a guest comment was held for review (comments.removed = 2 while it waits).
       "ALTER TABLE comments ADD COLUMN flag TEXT DEFAULT ''",
+      // A visitor who opened the link in their welcome email (confirmed), and when that email went out.
+      "ALTER TABLE visitors ADD COLUMN confirmed INTEGER DEFAULT 0",
+      "ALTER TABLE visitors ADD COLUMN welcome_sent INTEGER DEFAULT 0",
     ]) { try { this.sql.exec(sql); } catch {} }
     try {
       ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
@@ -324,7 +329,64 @@ export class ShowRoom extends DurableObject {
     return this.sql.exec("SELECT * FROM visitors WHERE id = ?", id).toArray()[0] || null;
   }
   publicVisitor(v) {
-    return { id: v.id, name: v.name || "", email: v.email || "", phone: v.phone || "", recap: !!v.recap, shareShow: !!v.share_show, shareArtists: !!v.share_artists, recapSent: v.recap_sent || 0 };
+    return { id: v.id, name: v.name || "", email: v.email || "", phone: v.phone || "", recap: !!v.recap, shareShow: !!v.share_show, shareArtists: !!v.share_artists, recapSent: v.recap_sent || 0, confirmed: !!v.confirmed, follows: this.followsOf(v.id) };
+  }
+  // The artists a visitor follows, with what the visitor app needs to show them.
+  followsOf(visitorId) {
+    return this.sql.exec("SELECT m.id, m.name, m.booth FROM follows f JOIN members m ON m.id = f.artist WHERE f.visitor = ? AND m.removed = 0 ORDER BY f.created", visitorId).toArray()
+      .map((m) => ({ id: m.id, name: m.name, booth: m.booth || "" }));
+  }
+  // Follow an artist with just an email. The artist sees the email and can send news of new work; the visitor can stop any time.
+  async visitorFollow(v, body, show) {
+    const a = typeof body.artist === "string" && body.artist ? this.member(body.artist) : null;
+    if (!a || a.role !== "artist") return err("That artist isn't in the show chat any more.", 404);
+    if (body.on === false) {
+      this.sql.exec("DELETE FROM follows WHERE visitor = ? AND artist = ?", v.id, a.id);
+      return json({ visitor: this.publicVisitor(this.visitorRow(v.id)) });
+    }
+    let email = v.email || "", name = v.name || "";
+    if (body.email !== undefined && clean(body.email, LIMITS.email)) {
+      email = clean(body.email, LIMITS.email);
+      if (!okEmailish(email)) return err("That email doesn't look right.");
+    }
+    if (!email) return err("Add your email to follow.");
+    if (body.name !== undefined && clean(body.name, LIMITS.name)) name = clean(body.name, LIMITS.name);
+    if (this.sql.exec("SELECT COUNT(*) AS n FROM follows WHERE visitor = ?", v.id).one().n >= 200) return err("You follow 200 artists already.", 403);
+    const changed = email !== v.email;
+    // A new address has to be confirmed again.
+    this.sql.exec("UPDATE visitors SET email = ?, name = ?, confirmed = ?, welcome_sent = ?, last_active = ? WHERE id = ?",
+      email, name, changed ? 0 : v.confirmed, changed ? 0 : v.welcome_sent, Date.now(), v.id);
+    const fresh = this.sql.exec("SELECT COUNT(*) AS n FROM follows WHERE visitor = ? AND artist = ?", v.id, a.id).one().n === 0;
+    if (fresh) {
+      this.sql.exec("INSERT INTO follows (visitor, artist, created) VALUES (?, ?, ?)", v.id, a.id, Date.now());
+      const who = name || "A visitor";
+      this.ctx.waitUntil(this.pushTo([a.id], () => ({ title: "New follower", body: `${who} is following your work from ${show.name}`, url: `/s/${this.code}#insights`, tag: "follow" })));
+      for (const ws of this.ctx.getWebSockets(a.id)) try { ws.send(JSON.stringify({ t: "insights" })); } catch {}
+    }
+    const row = this.visitorRow(v.id);
+    if (fresh && mailReady(this.env) && !row.welcome_sent && !row.confirmed) {
+      this.sql.exec("UPDATE visitors SET welcome_sent = ? WHERE id = ?", Date.now(), v.id);
+      this.ctx.waitUntil(this.mailWelcome(row, a, show));
+    }
+    return json({ visitor: this.publicVisitor(this.visitorRow(v.id)) });
+  }
+  // One short email the first time someone follows: confirms the address and opens their saves on any device.
+  async mailWelcome(v, a, show) {
+    const link = `${this.origin}/v/${this.code}?k=${v.link_key}&confirm=1#me`;
+    const m = renderMail({
+      intro: `You're following ${a.name} from ${show.name}. Tap below to confirm it's you. The same link opens your favorites on any phone or computer.`,
+      cta: "Confirm and see my favorites",
+      ctaUrl: link,
+      footer: [
+        `${a.name} can see your email and may send you news of new work. You can stop following any time from the same link.`,
+        "If this wasn't you, ignore this email and nothing more is sent.",
+      ],
+    });
+    return sendMail(this.env, { to: v.email, subject: `You're following ${a.name}`, ...m, tag: "follow" });
+  }
+  visitorConfirm(v) {
+    this.sql.exec("UPDATE visitors SET confirmed = 1, last_active = ? WHERE id = ?", Date.now(), v.id);
+    return json({ visitor: this.publicVisitor(this.visitorRow(v.id)) });
   }
   // One saved thing, with what the visitor needs to see it now: the piece's current price and sold mark, and the artist if the booth is on Show Chat.
   resolveFav(f, byBooth) {
@@ -352,6 +414,8 @@ export class ShowRoom extends DurableObject {
     const flag = (k, cur) => (body[k] !== undefined ? (body[k] ? 1 : 0) : cur);
     this.sql.exec("UPDATE visitors SET name = ?, phone = ?, email = ?, recap = ?, share_show = ?, share_artists = ?, last_active = ? WHERE id = ?",
       name, phone, email, flag("recap", v.recap), flag("shareShow", v.share_show), flag("shareArtists", v.share_artists), Date.now(), v.id);
+    // A changed address has to be confirmed again.
+    if (email !== (v.email || "")) this.sql.exec("UPDATE visitors SET confirmed = 0, welcome_sent = 0 WHERE id = ?", v.id);
     return json({ visitor: this.publicVisitor(this.visitorRow(v.id)) });
   }
   visitorFav(v, body) {
@@ -458,21 +522,24 @@ export class ShowRoom extends DurableObject {
     const st = this.artistStats(me);
     const title = (id) => { const pc = st.pieces.find((x) => x.id === id); return pc ? pc.title : ""; };
     const leads = [];
-    for (const id of new Set(st.favs.map((f) => f.visitor))) {
+    // Following an artist is a yes to hearing from that artist.
+    const followed = new Map(this.sql.exec("SELECT visitor, created FROM follows WHERE artist = ?", me.id).toArray().map((r) => [r.visitor, r.created]));
+    for (const id of new Set([...st.favs.map((f) => f.visitor), ...followed.keys()])) {
       const v = this.visitorRow(id);
-      if (!v || !v.share_artists || (!v.email && !v.phone)) continue;
+      const follows = followed.has(id);
+      if (!v || !(v.share_artists || follows) || (!v.email && !v.phone)) continue;
       const mine = st.favs.filter((f) => f.visitor === id);
       leads.push({
-        id: v.id, name: v.name || "", email: v.email || "", phone: v.phone || "",
+        id: v.id, name: v.name || "", email: v.email || "", phone: v.phone || "", follows,
         saved: mine.map((f) => (f.type === "piece" ? title(f.piece) : f.type === "booth" ? "Your booth" : "A photo of your work")).filter(Boolean),
-        last: Math.max(...mine.map((f) => f.created)),
+        last: Math.max(followed.get(id) || 0, ...mine.map((f) => f.created)),
       });
     }
     leads.sort((x, y) => y.last - x.last);
     const sales = this.sql.exec("SELECT * FROM sales WHERE artist = ? ORDER BY created DESC LIMIT 200", me.id).toArray().map((x) => this.publicSale(x));
     return json({
       savers: st.savers.size, visits: st.visits, perPiece: st.perPiece, boothHearts: st.boothHearts, snaps: st.snaps, early: st.early,
-      pieces: st.pieces, hours: st.hours, rank: this.rankOf(me), leads: leads.slice(0, 500), sales,
+      pieces: st.pieces, hours: st.hours, rank: this.rankOf(me), leads: leads.slice(0, 500), sales, followers: followed.size,
       commission: show.commission || 0, salesShared: !!(show.commission || me.share_sales),
     });
   }
@@ -519,6 +586,8 @@ export class ShowRoom extends DurableObject {
       shareShow: one("SELECT COUNT(*) AS n FROM visitors WHERE share_show = 1 AND (email != '' OR phone != '')"),
       recapWanted: one("SELECT COUNT(*) AS n FROM visitors WHERE recap = 1 AND email != ''"),
       recapSent: one("SELECT COUNT(*) AS n FROM visitors WHERE recap_sent > 0"),
+      follows: one("SELECT COUNT(*) AS n FROM follows"),
+      followers: one("SELECT COUNT(DISTINCT visitor) AS n FROM follows"),
     };
     const byBooth = this.artistsByBooth();
     const rows = new Map();
@@ -677,6 +746,8 @@ export class ShowRoom extends DurableObject {
         if (path === "/visitor/me" && method === "POST") return this.visitorUpdate(p.row, await readJson(req), show);
         if (path === "/visitor/fav" && method === "POST") return this.visitorFav(p.row, await readJson(req));
         if (path === "/visitor/visit" && method === "POST") return this.visitorVisit(p.row, await readJson(req));
+        if (path === "/visitor/follow" && method === "POST") return this.visitorFollow(p.row, await readJson(req), show);
+        if (path === "/visitor/confirm" && method === "POST") return this.visitorConfirm(p.row);
         return err("Not found", 404);
       }
 
