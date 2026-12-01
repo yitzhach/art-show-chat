@@ -13,7 +13,10 @@ A show chat for art fair exhibitors, show directors and their buyers. Beta 1.0, 
 - **Visitor numbers:** each artist sees saves and asks per piece, visitors who stopped by, busiest hours, an anonymous rank in the show, and the visitors who said yes to hearing from them. The director's Visitors tab shows totals by booth (visits, scans, saves), busiest hours, unclaimed booths and the contacts visitors chose to share with the show, as a CSV. Shows never see sales, prices, chats or buyers; artists can keep their name out of the report, or choose to share their results.
 - **Recorded sales:** artists can record a sale (no payment moves). If the show sets a commission, sales recorded under it are shared with the show with the commission worked out; otherwise only sales the artist chooses to share.
 - **Bad signal:** messages queue on the phone and send by themselves when signal returns. The app opens offline.
-- **Alerts:** web push on Android and desktop, and on iPhone once Show Chat is added to the Home Screen (iOS 16.4+).
+- **Alerts:** web push on Android and desktop, and on iPhone once Show Chat is added to the Home Screen (iOS 16.4+). A one-tap "Turn on notifications" card, and a step-by-step Add to Home Screen guide on iPhone (Android gets the real Install button).
+- **Gallery:** every piece at the show as an Instagram-style feed, in the artist app and the visitor app. Visitors double-tap or heart to like (it saves to their favorites), comment, or message the artist about that piece. Artists get a notification for each comment and can reply or remove comments on their work; when the artist replies, the people who commented hear back.
+- **Show news for visitors:** the director can send an announcement to exhibitors only, or to exhibitors and visitors. Visitors see it at the top of the visitor app and get a notification if they turned on show news.
+- **Native feel:** bottom tab bar, large titles, iMessage-style bubbles, slide transitions, swipe from the left edge to go back in the Home Screen app, light and dark, app icon and iPhone splash screens.
 
 ## How it runs
 
@@ -32,6 +35,10 @@ Email stays off until you add secrets to the Worker in Cloudflare (Workers & Pag
 - `MAIL_FROM` (later): a sender on a domain verified in Resend, such as `Show Chat <chat@yourdomain.com>`. With it, Show Chat also emails buyers their private link and each artist reply, sends "email me" conversations, and emails artists who haven't turned on app alerts. It also turns on the director's **Send recap emails** button for visitors' favorites (nothing is sent until the director presses it, and each visitor gets it once).
 
 Test it locally with `npm run test:mail`, which uses a fake Resend server.
+
+## Text messages (later)
+
+Not on. The plan, costs and wiring are in [docs/MESSAGING_PLAN.md](docs/MESSAGING_PLAN.md), and `src/sms.js` is the helper it will use once Twilio secrets exist.
 
 ## Develop
 

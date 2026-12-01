@@ -64,7 +64,7 @@ const M = browser(`/s/${code}#group`, sess(maya));
 await sleep(1200);
 
 // ---- tabs and their unread counts ----
-assert(JSON.stringify($$(L, "[data-tab]").map((t) => t.textContent.replace(/\d+/g, "").trim())) === '["Show","DMs","Groups","Buyers"]', "Show, DMs, Groups and Buyers tabs");
+assert(JSON.stringify($$(L, "[data-tab]").map((t) => t.textContent.replace(/\d+/g, "").trim())) === '["Show","DMs","Groups","Gallery","Buyers"]', "Show, DMs, Groups, Gallery and Buyers tabs");
 const dmCh = "dm:" + [maya.id, leo.id].sort().join(":");
 await call(`/show/${code}/send`, { method: "POST", token: maya.token, body: { id: "f1", channel: "group", body: "Morning, everyone" } });
 await call(`/show/${code}/send`, { method: "POST", token: maya.token, body: { id: "f2", channel: dmCh, body: "Can you watch my booth at 2?" } });
