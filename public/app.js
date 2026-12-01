@@ -94,6 +94,7 @@ async function api(path, { method = "GET", body, token, timeout = 15000 } = {}) 
 }
 
 const ICON = {
+  smile: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="12.5" r="8"/><path d="M7.8 14.6c.8 1.3 1.9 2 3.2 2s2.4-.7 3.2-2"/><circle cx="8.4" cy="10.6" r=".6" fill="currentColor"/><circle cx="13.6" cy="10.6" r=".6" fill="currentColor"/><path d="M19.5 2.5v5M17 5h5"/></svg>`,
   people: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.9.7 3.1 2.5 3.5 5.2"/></svg>`,
   back: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>`,
   send: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>`,
@@ -267,11 +268,47 @@ function postCard(code, post, a, ctx) {
       <button type="button" class="pa" data-open-post="${esc(key)}" aria-label="Comments">${ICON.comment}</button>
       ${ctx.dm && !ctx.own(a.id) ? `<a class="pa" ${ctx.dm(a, pc)} aria-label="Message ${esc(a.name)} about ${esc(title)}">${ICON.plane}</a>` : ""}
       <span class="grow"></span>${pc.price ? `<span class="price">${esc(pc.price)}</span>` : ""}</div>
+    ${prxHtml(code, key, post.rx)}
     <div class="post-body"><p class="ptitle"><b>${esc(title)}</b>${pc.note ? ` <span class="small">${esc(pc.note)}</span>` : ""}</p>
       ${post.comments > 2 ? `<button type="button" class="linkish" data-open-post="${esc(key)}">View all ${post.comments} comments</button>` : ""}${recent}
       ${!post.comments ? `<button type="button" class="linkish" data-open-post="${esc(key)}">Add a comment…</button>` : post.comments <= 2 ? `<button type="button" class="linkish" data-open-post="${esc(key)}">Reply…</button>` : ""}</div>
   </article>`;
 }
+// Quick reactions on a piece. Everyone can react once (tap again to take it back); your own picks are remembered on this phone.
+const PRX = [["clap", "👏", "Applause"], ["heart", "❤️", "Love it"], ["wow", "😍", "Gorgeous"], ["fire", "🔥", "Fire"], ["bravo", "🙌", "Bravo"], ["spark", "✨", "Stunning"]];
+const prxMine = (code) => store.get("asc.prx." + code, {});
+function prxHtml(code, key, rx, full) {
+  const mine = prxMine(code)[key] || "";
+  rx = rx || {};
+  if (full) return `<div class="prx full" role="group" aria-label="React to this piece">${PRX.map(([k, e, l]) => `<button type="button" class="rxp ${mine === k ? "mine" : ""}" data-prx="${k}" data-pkey="${esc(key)}" aria-pressed="${mine === k}" aria-label="${l}${rx[k] ? ", " + rx[k] : ""}">${e}${rx[k] ? `<span>${rx[k]}</span>` : ""}</button>`).join("")}</div>`;
+  const pills = PRX.filter(([k]) => rx[k]).map(([k, e, l]) => `<button type="button" class="rxp ${mine === k ? "mine" : ""}" data-prx="${k}" data-pkey="${esc(key)}" aria-pressed="${mine === k}" aria-label="${l}, ${rx[k]}">${e}<span>${rx[k]}</span></button>`).join("");
+  return `<div class="prx">${pills}<button type="button" class="prx-add" data-prx-open="${esc(key)}" aria-label="React to this piece">${ICON.smile}</button></div>`;
+}
+// Each screen that shows pieces says how to find a piece's feed entry, how to sign the request, and how to redraw.
+let PRX_CTX = null;
+async function prxToggle(key, emoji) {
+  const c = PRX_CTX; if (!c) return;
+  const [aid, pid] = key.split(".");
+  const post = c.post(key);
+  const all = prxMine(c.code), was = all[key] || "", next = was === emoji ? "" : emoji;
+  const undo = post ? { ...(post.rx || {}) } : null;
+  if (post) { const rx = { ...(post.rx || {}) }; if (was) rx[was] = Math.max(0, (rx[was] || 1) - 1) || undefined; if (next) rx[next] = (rx[next] || 0) + 1; post.rx = JSON.parse(JSON.stringify(rx)); }
+  if (next) all[key] = next; else delete all[key];
+  store.set("asc.prx." + c.code, all); c.redraw();
+  const t = await c.token();
+  const r = t ? await api(`/show/${c.code}/piece/react`, { method: "POST", token: t, body: { artist: aid, piece: pid, emoji: next } }) : { ok: false, status: 0, data: {} };
+  if (r.ok) { if (post) post.rx = r.data.rx; c.redraw(); return; }
+  if (post) post.rx = undo;
+  const back = prxMine(c.code); if (was) back[key] = was; else delete back[key]; store.set("asc.prx." + c.code, back); c.redraw();
+  toast(r.status === 0 ? "No signal right now. Try again when you're connected." : r.data.error || "Couldn't add that reaction.");
+}
+document.addEventListener("click", (e) => {
+  if (!PRX_CTX || !e.target.closest) return;
+  const b = e.target.closest("[data-prx]");
+  if (b) { e.preventDefault(); return prxToggle(b.dataset.pkey, b.dataset.prx); }
+  const o = e.target.closest("[data-prx-open]");
+  if (o) { e.preventDefault(); const key = o.dataset.prxOpen; openRxPick(o, 0, prxMine(PRX_CTX.code)[key] || "", (emo) => prxToggle(key, emo), PRX); }
+});
 function feedHtml(code, data, ctx) {
   if (!data) return `<div class="boot">Loading the gallery…</div>`;
   if (!data.posts.length) return `<div class="empty"><h3>No artwork yet</h3><p>When artists add photos of their pieces, they show up here. Tap the heart to like a piece, comment on it, or message the artist.</p></div>`;
@@ -327,6 +364,7 @@ function postDetailHtml(code, a, pc, comments, ctx) {
     <header class="post-h">${avatar(a, "sm")}<span class="grow"><b>${esc(a.name)}</b><span class="small">${esc([a.booth ? "Booth " + a.booth : "", a.medium].filter(Boolean).join(" · "))}</span></span></header>
     <button type="button" class="post-img" data-photo="${esc(imgUrl(code, pc.img))}" aria-label="Open photo full screen"><img src="${esc(imgUrl(code, pc.img))}" alt="${esc(title)}">${pc.sold ? `<span class="soldtag">Sold</span>` : holdTag(pc)}</button>
     <div class="post-act">${ctx.canLike ? `<button type="button" class="pa ${liked ? "on" : ""}" data-like="${esc(key)}" aria-pressed="${liked}" aria-label="${liked ? "Liked. Tap to unlike" : "Like"}">${HEART(liked)}</button>` : ""}<span class="grow"></span>${pc.price ? `<span class="price">${esc(pc.price)}</span>` : ""}</div>
+    ${prxHtml(code, key, ctx.rx ? ctx.rx(key) : null, true)}
     <div class="post-body"><p class="ptitle"><b>${esc(title)}</b>${pc.note ? ` <span class="small">${esc(pc.note)}</span>` : ""}${pc.sold ? ` <span class="small">· Sold</span>` : ""}</p>
       ${ctx.dm && !ctx.own(a.id) ? `<a class="btn small dmbtn" ${ctx.dm(a, pc)}>${ICON.plane} ${esc(ctx.dmLabel || "Message " + (a.name || "").split(/\s+/)[0] + " about this")}</a>` : ""}${ctx.hold && !ctx.own(a.id) ? ctx.hold(a, pc) : ""}
       <p class="label" style="margin-top:14px">Comments</p><div class="cmts">${list}</div></div>
@@ -588,13 +626,13 @@ function rxPills(seq, map, me, nameOf) {
 }
 let rxPick = null;
 function closeRxPick() { if (rxPick) { rxPick.remove(); rxPick = null; } }
-function openRxPick(zone, seq, mine, onPick) {
+function openRxPick(zone, seq, mine, onPick, list = RX) {
   closeRxPick();
-  const textEl = zone.querySelector(".bubble, .tx, .rn");
+  const textEl = list === RX ? zone.querySelector(".bubble, .tx, .rn") : null;
   const text = textEl ? textEl.textContent.trim() : "";
   const el = document.createElement("div");
   el.className = "rxpick"; el.setAttribute("role", "menu"); el.setAttribute("aria-label", "React");
-  el.innerHTML = RX.map(([k, emo, label]) => `<button type="button" role="menuitem" data-pick="${k}" aria-pressed="${mine === k}" aria-label="${label}">${emo}</button>`).join("")
+  el.innerHTML = list.map(([k, emo, label]) => `<button type="button" role="menuitem" data-pick="${k}" aria-pressed="${mine === k}" aria-label="${label}">${emo}</button>`).join("")
     + (text ? `<button type="button" role="menuitem" class="rxcopy" data-pick="copy">Copy</button>` : "");
   document.body.appendChild(el);
   rxPick = el;
@@ -1054,6 +1092,7 @@ function ChatApp(code, sess) {
       else if (d.t === "insights") { if (["insights", "buyers", "holds"].includes(view())) loadIns(); }
       else if (d.t === "live") { if (view() === "visitors" && isDirector()) loadData(); }
       else if (d.t === "comment") onComment(d);
+      else if (d.t === "prx") { const p = feedPost(d.artist + "." + d.piece); if (p) { p.rx = d.rx; if (view() === "feed" || view().startsWith("post:")) { lastHtml = ""; render(); } } }
       else if (d.t === "held") { if (isDirector()) sync(); }
     };
     ws.onclose = (e) => {
@@ -1760,9 +1799,12 @@ function ChatApp(code, sess) {
 
   // ----- Gallery: every piece at the show, with comments; artists hear about comments on their work -----
   const newComments = () => S.comments.filter((c) => c.by !== S.me.id && c.ts > (S.read.comments || 0)).length;
+  const feedPost = (key) => { const [aid, pid] = key.split("."); return S.feed && S.feed.posts.find((x) => x.artist === aid && x.piece.id === pid); };
+  PRX_CTX = { code, token: async () => token, post: feedPost, redraw: () => { lastHtml = ""; render(); } };
   function feedCtx() {
     return {
       me: S.me.id, canLike: false, own: (id) => id === S.me.id,
+      rx: (key) => { const p = feedPost(key); return p ? p.rx : null; },
       mod: false, dm: (a, pc) => `href="#" data-act="dm-piece" data-aid="${esc(a.id)}" data-title="${esc(pc.title || "")}"`, dmLabel: "",
     };
   }
@@ -2382,7 +2424,8 @@ function ChatApp(code, sess) {
     save();
   }
   reactGestures(app, { mine: (seq) => (S.reactions[seq] || {})[S.me.id] || "", toggle: react });
-  postTaps(app, { open: (k) => go("post:" + k), like: () => {} });
+  // Double-tap a picture to clap for it, like a heart on Instagram.
+  postTaps(app, { open: (k) => go("post:" + k), like: (k) => { if (prxMine(code)[k] !== "clap") prxToggle(k, "clap"); } });
   edgeSwipeBack(app, () => (parentOf(view()) !== view() && !tabs().some(([t]) => t === view()) ? goBack : null));
 
   const keyUrl = () => `/s/${code}?k=${token}${location.hash}`;
@@ -2569,8 +2612,12 @@ async function Buyer(code, artistId) {
     me: sessions()[code] ? sessions()[code].id : (V.S.me || {}).id, mod: !!(sessions()[code] && sessions()[code].id === artistId), canLike: true,
     liked: (aid, pid) => V.isFav(`p:${aid}:${pid}`), own: (id) => !!(sessions()[code] && sessions()[code].id === id),
     dm: (a, pc) => `href="#" data-ask="${esc(pc.id)}"`, dmLabel: `Ask ${first()} about this`,
+    rx: (key) => { const p = bPost(key); return p ? p.rx : null; },
     hold: sessions()[code] ? null : (a, pc) => holdBtn(V, artistId, pc, "btn small ghost dmbtn"),
   });
+  const bPost = (key) => { const [aid, pid] = key.split("."); return FEED && FEED.posts.find((x) => x.artist === aid && x.piece.id === pid); };
+  let drawPost = null;
+  PRX_CTX = { code, token: () => (sessions()[code] ? sessions()[code].token : V.ensure()), post: bPost, redraw: () => { if (drawPost) drawPost(); } };
   // Tap a piece: it opens as a post with its comments, in a sheet over the page.
   function openPost(pid) {
     const pc = pieceById(pid); if (!pc) return;
@@ -2582,7 +2629,7 @@ async function Buyer(code, artistId) {
     };
     const needName = !sessions()[code] && !(V.S.me || {}).name;
     const w = openSheet(`<div class="postwrap">${postDetailHtml(code, A(), pc, commentCache[ck], pctx())}</div>${commentForm({ needName })}`, { cls: "post-sheet", label: pc.title || "Piece" });
-    SHEET.pid = pid;
+    SHEET.pid = pid; drawPost = draw;
     loadComments(code, artistId, pid).then(draw);
     w.addEventListener("click", async (e) => {
       const hb = e.target.closest("[data-hold]");
@@ -3087,9 +3134,12 @@ async function Visitor(code) {
     me: memberSess() ? memberSess().id : (V.S.me || {}).id, mod: false, canLike: !memberSess(),
     liked: (aid, pid) => V.isFav(`p:${aid}:${pid}`), own: (id) => !!memberSess() && memberSess().id === id,
     dm: (a, pc) => `href="${esc(artistLink(a, pc.id))}"`, dmLabel: "",
+    rx: (key) => { const p = feedPost(key); return p ? p.rx : null; },
     hold: memberSess() ? null : (a, pc) => holdBtn(V, a.id, pc, "btn small ghost dmbtn"),
   });
   let FEED = feedCache[code] || store.get("asc.feed." + code, null), feedAt = 0;
+  const feedPost = (key) => { const [aid, pid] = key.split("."); return FEED && FEED.posts.find((x) => x.artist === aid && x.piece.id === pid); };
+  PRX_CTX = { code, token: () => (memberSess() ? memberSess().token : V.ensure()), post: feedPost, redraw: () => { lastHtml = ""; render(); } };
   function ensureFeed(force) { if (!force && FEED && Date.now() - feedAt < 30000) return; feedAt = Date.now(); loadFeed(code).then((d) => { if (d) { FEED = d; lastHtml = ""; render(); } }); }
   function vFeed() {
     ensureFeed();

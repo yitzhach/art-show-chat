@@ -777,6 +777,17 @@ html.sheet-open .app { filter: none; }
 .sheet:focus { outline: none; }
 :focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 2px; }
 
+/* ---------- Quick reactions on Gallery pieces ---------- */
+.prx { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 12px 4px; }
+.prx .rxp { font-size: 15px; line-height: 30px; padding: 0 10px; gap: 5px; }
+.prx .rxp span { font-size: 13px; }
+.prx-add { width: 34px; height: 32px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); display: grid; place-items: center; position: relative; }
+.prx-add::after { content: ""; position: absolute; inset: -8px -4px; }
+.prx-add svg { width: 19px; height: 19px; }
+.prx.full { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; padding: 2px 12px 6px; }
+.prx.full .rxp { justify-content: center; font-size: 20px; line-height: 38px; padding: 0 4px; min-width: 0; }
+.prx.full .rxp span { font-size: 12px; }
+.rxp:active, .prx-add:active { transform: scale(.94); }
 /* Guest comment protection: the hidden bot trap, the Turnstile box (only visible when it needs a tap), and held comments */
 .hp { position: absolute !important; left: -10000px !important; top: auto; width: 1px; height: 1px; overflow: hidden; }
 .tsbox { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 1000; }
