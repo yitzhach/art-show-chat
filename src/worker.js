@@ -388,6 +388,7 @@ export class ShowRoom extends DurableObject {
       const who = name || "A visitor";
       this.ctx.waitUntil(this.pushTo([a.id], () => ({ title: "New follower", body: `${who} is following your work from ${show.name}`, url: `/s/${this.code}#insights`, tag: "follow" })));
       for (const ws of this.ctx.getWebSockets(a.id)) try { ws.send(JSON.stringify({ t: "insights" })); } catch {}
+      this.liveNudge();
     }
     const row = this.visitorRow(v.id);
     if (fresh && mailReady(this.env) && !row.welcome_sent && !row.confirmed) {
@@ -459,6 +460,7 @@ export class ShowRoom extends DurableObject {
       this.ctx.waitUntil(sendMail(this.env, { to: a.email, subject: `Hold request: ${title}`, ...m, tag: "hold" }));
     }
     for (const ws of this.ctx.getWebSockets(a.id)) try { ws.send(JSON.stringify({ t: "insights" })); } catch {}
+    this.liveNudge();
     return json({ hold: this.publicHold(this.sql.exec("SELECT * FROM holds WHERE id = ?", id).one()) });
   }
   // The artist answers: hold for 24 or 48 hours, decline, release a hold, or mark the piece sold.
@@ -680,6 +682,7 @@ export class ShowRoom extends DurableObject {
     const row = this.sql.exec("SELECT * FROM favs WHERE visitor = ? AND k = ?", v.id, k).one();
     // The artist's open app refreshes its "saved by visitors" numbers.
     if (artist) for (const ws of this.ctx.getWebSockets(artist)) try { ws.send(JSON.stringify({ t: "insights" })); } catch {}
+    this.liveNudge();
     return json({ k, fav: this.resolveFav(row, this.artistsByBooth()) });
   }
   // One stop at a booth, for the show's traffic numbers. The same booth again within 20 minutes counts once.
@@ -694,6 +697,7 @@ export class ShowRoom extends DurableObject {
     const hour = this.sql.exec("SELECT COUNT(*) AS n FROM visits WHERE visitor = ? AND ts > ?", v.id, now - 3600e3).one().n;
     if (hour > 120) return json({ ok: true, counted: false });
     this.sql.exec("INSERT INTO visits (visitor, booth, artist, via, ts) VALUES (?, ?, ?, ?, ?)", v.id, booth, a ? a.id : "", via, now);
+    this.liveNudge();
     return json({ ok: true, counted: true });
   }
 
@@ -790,6 +794,7 @@ export class ShowRoom extends DurableObject {
       for (const x of g.pieces) if (x.id === pc.id) x.sold = true;
       this.saveGallery(me, g);
     }
+    this.liveNudge();
     return json({ sale: this.publicSale(this.sql.exec("SELECT * FROM sales WHERE id = ?", id).one()) });
   }
 
@@ -834,7 +839,52 @@ export class ShowRoom extends DurableObject {
       WHERE s.commission_rate > 0 OR m.share_sales = 1 ORDER BY s.created DESC LIMIT 1000`).toArray();
     const sales = saleRows.map((x) => ({ ...this.publicSale(x), artist: x.artist_name, booth: x.artist_booth || "" }));
     const salesTotals = { count: sales.length, amount: sales.reduce((t, x) => t + x.amount, 0), commission: sales.reduce((t, x) => t + x.commission, 0) };
-    return json({ show: this.showInfo(show), totals, entry, booths, hours, contacts, shared, sales, salesTotals, mailOn: mailReady(this.env), followup: this.followupState(show) });
+    return json({ show: this.showInfo(show), totals, entry, booths, hours, contacts, shared, sales, salesTotals, mailOn: mailReady(this.env), followup: this.followupState(show), live: this.liveNow(show) });
+  }
+  // The director's Live card: today so far, in the show's time zone. Totals and booths only, like the rest of the show's view.
+  liveNow(show) {
+    const now = Date.now(), tz = show.tz || "America/New_York";
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now).map((x) => [x.type, x.value]));
+    const since = zonedTime(+p.year, +p.month, +p.day, 0, tz);
+    const n = (sql, ...a) => this.sql.exec(sql, ...a).one().n;
+    const byBooth = this.artistsByBooth();
+    const nameOf = (booth) => { const a = byBooth.get(booth); return a && !a.private_stats ? a.name : ""; };
+    const today = {
+      visitors: n("SELECT COUNT(*) AS n FROM (SELECT visitor FROM visits WHERE ts >= ?1 UNION SELECT visitor FROM favs WHERE created >= ?1 UNION SELECT id FROM visitors WHERE created >= ?1)", since),
+      lastHour: n("SELECT COUNT(*) AS n FROM (SELECT visitor FROM visits WHERE ts >= ?1 UNION SELECT visitor FROM favs WHERE created >= ?1)", now - 3600e3),
+      visits: n("SELECT COUNT(*) AS n FROM visits WHERE ts >= ?", since),
+      saves: n("SELECT COUNT(*) AS n FROM favs WHERE created >= ?", since),
+      follows: n("SELECT COUNT(*) AS n FROM follows WHERE created >= ?", since),
+      holds: n("SELECT COUNT(*) AS n FROM holds WHERE created >= ?", since),
+      chats: n("SELECT COUNT(*) AS n FROM buyers WHERE created >= ?", since),
+    };
+    const saleRows = this.sql.exec(`SELECT s.amount FROM sales s JOIN members m ON m.id = s.artist WHERE s.created >= ? AND (s.commission_rate > 0 OR m.share_sales = 1)`, since).toArray();
+    today.sales = saleRows.length; today.salesAmount = saleRows.reduce((t, x) => t + x.amount, 0);
+    const top = this.sql.exec("SELECT booth, COUNT(DISTINCT visitor) AS n FROM visits WHERE ts >= ? AND booth != '' GROUP BY booth ORDER BY n DESC LIMIT 5", since).toArray()
+      .map((r) => ({ booth: r.booth, name: nameOf(r.booth), visitors: r.n }));
+    // Recent moments, by booth: stops, saves, follows and shared sales. No visitor names, piece titles or prices.
+    const ev = [];
+    for (const r of this.sql.exec("SELECT booth, ts FROM visits WHERE ts >= ? AND booth != '' ORDER BY ts DESC LIMIT 15", since).toArray()) ev.push({ kind: "visit", booth: r.booth, ts: r.ts });
+    for (const r of this.sql.exec("SELECT booth, created AS ts FROM favs WHERE created >= ? AND booth != '' ORDER BY created DESC LIMIT 15", since).toArray()) ev.push({ kind: "save", booth: r.booth, ts: r.ts });
+    for (const r of this.sql.exec("SELECT m.booth, f.created AS ts FROM follows f JOIN members m ON m.id = f.artist WHERE f.created >= ? ORDER BY f.created DESC LIMIT 10", since).toArray()) ev.push({ kind: "follow", booth: normBooth(r.booth), ts: r.ts });
+    for (const r of this.sql.exec("SELECT m.booth, s.created AS ts, s.amount FROM sales s JOIN members m ON m.id = s.artist WHERE s.created >= ? AND (s.commission_rate > 0 OR m.share_sales = 1) ORDER BY s.created DESC LIMIT 10", since).toArray()) ev.push({ kind: "sale", booth: normBooth(r.booth), ts: r.ts, amount: r.amount });
+    ev.sort((a, b) => b.ts - a.ts);
+    const recent = ev.slice(0, 12).map((e) => ({ ...e, name: nameOf(e.booth) }));
+    const ann = this.sql.exec("SELECT seq, body, ts, meta FROM messages WHERE channel = 'ann' ORDER BY seq DESC LIMIT 1").toArray()[0];
+    let lastAnn = null;
+    if (ann) {
+      const artists = this.sql.exec("SELECT seen_seq FROM members WHERE removed = 0 AND role = 'artist'").toArray();
+      lastAnn = { body: ann.body.slice(0, 140), ts: ann.ts, artists: artists.length, delivered: artists.filter((x) => x.seen_seq >= ann.seq).length };
+    }
+    return { since, today, top, recent, lastAnn, at: now };
+  }
+  // Tell the director's open app that something happened, at most every 5 seconds, so the Live card stays current.
+  liveNudge() {
+    const wait = 5000 - (Date.now() - (this.lastLive || 0));
+    if (wait > 0) { if (!this.liveTimer) this.liveTimer = setTimeout(() => { this.liveTimer = null; this.liveNudge(); }, wait); return; }
+    this.lastLive = Date.now();
+    for (const d of this.sql.exec("SELECT id FROM members WHERE removed = 0 AND role = 'director'").toArray())
+      for (const ws of this.ctx.getWebSockets(d.id)) try { ws.send(JSON.stringify({ t: "live" })); } catch {}
   }
   contactsCsv(show) {
     const q = (s) => `"${String(s == null ? "" : s).replace(/"/g, '""')}"`;
