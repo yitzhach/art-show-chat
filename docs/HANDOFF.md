@@ -31,6 +31,21 @@ Read this first, then `README.md`. The plan doc with every round and Isaac's ope
 | Art-Talk-Back#71 | Ask about this piece opener; "Ping Isaac now" (urgent lead, always emailed, pushed through Show Chat inside his hours, 2 per visitor and 20 per studio a day) | site #20, ATB #75, chat #13, site #21 |
 | (Show Chat) | Artists can add a circle link shown in the Follow sheet; profile "Site pings" makes the private ping link | chat #12, chat #13 |
 
+## Shipped (Show Chat app, Nov 30 to Dec 1, all live)
+
+| What | PR |
+|---|---|
+| Native iPhone look: large titles, bottom tab bar, iMessage bubbles, sheets, splash screens and icons. Gallery tab with Instagram-style posts and comments. Easy notification and Add to Home Screen sheets. Visitor news. Role picker on the home page, setup checklists for artists and directors, quick posting of a piece from the Gallery's **+**, DM search, and accessibility fixes | #1 |
+| Tests run on every PR and every push to main (GitHub Actions) | #2 |
+| The director can post their own pieces to the Gallery (**+** in the Gallery, comments reach them) | #3 |
+| Quick emoji reactions on Gallery pieces: 👏 ❤️ 😍 🔥 🙌 ✨, one per person per piece. The feed shows counts and a picker, an open piece shows all six, double-tap claps in the show chat, and counts update live. `POST /piece/react`, `piece_rx` table, and `rx` on each feed post | #4 |
+
+Notes:
+- To run the tests locally, start `npx wrangler dev --local --var AI_SCREEN:off --port 8787 --ip 127.0.0.1` as CI does. Without `--local`, the remote AI binding needs a Cloudflare token. The suite has 400 checks.
+- Bump `?v=` in `public/index.html` and the cache name in `public/sw.js` on each front-end change, so phones get the new files. It is `v=13` now.
+- The "Workers Builds" preview check fails on every branch and has done since PR #1, but production builds of `main` succeed. The `test` check is the one that matters.
+- Still to do from the native-app work: keyboard fit, edge swipe back and splash screens need a check on a real iPhone. Live reaction counts reach the show chat only, not the visitor app or the buyer page.
+
 Still to come from #70, each its own slice: one login across site and Show Chat, show dates sent early, backstage feed, guest passes, group chat, hand-picked artists, sending Show Chat follows across to studio followers (needs a shared key Isaac sets). #72 (other artists) is parked. Texts for urgent pings are a later idea and need Isaac's yes before any paid text service.
 
 **Waiting on Isaac:** every email stays off until he verifies a sender domain in Resend and sets the `MAIL_FROM` secret.
