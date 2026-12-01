@@ -119,6 +119,18 @@ const d = browser(`/s/${code}#ann`, { "asc.sessions": sess(dir, "director") }); 
 click(d, "[data-annvis='1']"); await sleep(200);
 ok($(d, "[data-annvis='1']").getAttribute("aria-pressed") === "true" && text(d).includes("Send to everyone"), "announcements can go to exhibitors and visitors");
 
+// The director can exhibit too: a + in the Gallery, and their pieces show like any artist's
+d.location.hash = "feed"; await sleep(900);
+ok($(d, "[data-act='new-piece']"), "the director gets the + to post a piece in the Gallery");
+const dimg = await upload(code, dir.token);
+r = await j(`/show/${code}/gallery`, { t: dir.token, body: { pieces: [{ id: "pdir000001", img: dimg, title: "Night harbor", price: "$900" }] } });
+ok(r.status === 200 && r.data.gallery.pieces.length === 1, "the director can save their own pieces");
+f = await j(`/show/${code}/feed`);
+ok(f.data.posts.some((p) => p.artist === dir.me.id && p.piece.title === "Night harbor") && f.data.artists[dir.me.id], "the director's pieces show in the Gallery feed");
+await j(`/show/${code}/comment`, { t: v.token, body: { id: "cdir1", artist: dir.me.id, piece: "pdir000001", body: "Is this oil?" } });
+const ds = await j(`/show/${code}/sync?since=0`, { t: dir.token });
+ok(ds.data.comments.some((c) => c.body === "Is this oil?"), "the director gets comments on their pieces");
+
 if (fails) { console.error(`\n${fails} social check(s) failed.`); process.exit(1); }
 console.log("\nAll gallery feed, comment and visitor-news checks passed.");
 process.exit(0);
