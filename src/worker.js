@@ -170,6 +170,11 @@ export class ShowRoom extends DurableObject {
       CREATE INDEX IF NOT EXISTS comments_piece ON comments(artist, piece, ts);
       CREATE TABLE IF NOT EXISTS follows (visitor TEXT, artist TEXT, created INTEGER, PRIMARY KEY (visitor, artist));
       CREATE INDEX IF NOT EXISTS follows_artist ON follows(artist);
+      CREATE TABLE IF NOT EXISTS holds (
+        id TEXT PRIMARY KEY, artist TEXT, piece TEXT, title TEXT DEFAULT '', visitor TEXT, name TEXT DEFAULT '', phone TEXT DEFAULT '', email TEXT DEFAULT '',
+        note TEXT DEFAULT '', status TEXT DEFAULT 'asked', until INTEGER DEFAULT 0, reminded INTEGER DEFAULT 0, created INTEGER, updated INTEGER);
+      CREATE INDEX IF NOT EXISTS holds_artist ON holds(artist, created);
+      CREATE INDEX IF NOT EXISTS holds_visitor ON holds(visitor);
     `);
     // Columns added after the first release.
     for (const sql of [
@@ -247,6 +252,16 @@ export class ShowRoom extends DurableObject {
     if (typeof pieceId !== "string" || !pieceId) return null;
     return this.gallery(memberId).pieces.find((x) => x.id === pieceId) || null;
   }
+  // What visitors see: the gallery, with "on hold" on pieces the artist is holding for someone.
+  publicGallery(memberId) {
+    const g = this.gallery(memberId);
+    const held = this.heldPieces(memberId);
+    if (held.size) g.pieces = g.pieces.map((pc) => (held.has(pc.id) && !pc.sold ? { ...pc, held: held.get(pc.id) } : pc));
+    return g;
+  }
+  heldPieces(memberId) {
+    return new Map(this.sql.exec("SELECT piece, MAX(until) AS u FROM holds WHERE artist = ? AND status = 'held' AND until > ? GROUP BY piece", memberId, Date.now()).toArray().map((r) => [r.piece, r.u]));
+  }
   pieceMeta(memberId, body) {
     const pc = this.galleryPiece(memberId, body.pieceId);
     if (pc) return { piece: pc.title || "this piece", pieceId: pc.id, pimg: pc.thumb || pc.img };
@@ -303,7 +318,7 @@ export class ShowRoom extends DurableObject {
     const n = normBooth(raw);
     if (!n) return err("Type a booth number.");
     const a = this.artistsByBooth().get(n);
-    return json({ booth: n, artist: a ? this.publicMember(a) : null, gallery: a ? this.gallery(a.id) : null });
+    return json({ booth: n, artist: a ? this.publicMember(a) : null, gallery: a ? this.publicGallery(a.id) : null });
   }
   // The "people saved your booth" nudge an artist sees when they join with an unclaimed booth number.
   visitClaim(raw) {
@@ -384,6 +399,118 @@ export class ShowRoom extends DurableObject {
     });
     return sendMail(this.env, { to: v.email, subject: `You're following ${a.name}`, ...m, tag: "follow" });
   }
+  // ---------- ask to hold: a visitor asks, the artist holds it for a day or two, or says no. No money moves. ----------
+  publicHold(h, forArtist = false) {
+    const out = { id: h.id, artist: h.artist, piece: h.piece, title: h.title, status: h.status, until: h.until, note: h.note, created: h.created, updated: h.updated };
+    if (forArtist) Object.assign(out, { name: h.name, phone: h.phone, email: h.email });
+    return out;
+  }
+  visitorHolds(visitorId) {
+    return this.sql.exec("SELECT * FROM holds WHERE visitor = ? ORDER BY created DESC LIMIT 50", visitorId).toArray().map((h) => this.publicHold(this.liveHold(h)));
+  }
+  // A hold past its time reads as lapsed even before the alarm tidies it up.
+  liveHold(h) {
+    return h.status === "held" && h.until <= Date.now() ? { ...h, status: "lapsed" } : h;
+  }
+  async holdAsk(v, body, show) {
+    const a = typeof body.artist === "string" && body.artist ? this.member(body.artist) : null;
+    if (!a || a.role !== "artist") return err("That artist isn't in the show chat any more.", 404);
+    const pc = this.galleryPiece(a.id, body.piece);
+    if (!pc) return err("That piece isn't on the artist's page any more.", 404);
+    if (pc.sold) return err("That piece has sold.", 409);
+    const name = clean(body.name, LIMITS.name) || v.name || "";
+    const phone = clean(body.phone, LIMITS.phone) || v.phone || "";
+    let email = clean(body.email, LIMITS.email) || v.email || "";
+    if (email && !okEmailish(email)) return err("That email doesn't look right.");
+    if (!name) return err("Add your name so the artist knows who's asking.");
+    if (!phone && !email) return err("Add a phone or email so the artist can reach you.");
+    const now = Date.now();
+    const open = this.sql.exec("SELECT * FROM holds WHERE visitor = ? AND artist = ? AND piece = ? AND (status = 'asked' OR (status = 'held' AND until > ?))", v.id, a.id, pc.id, now).toArray()[0];
+    if (open) return json({ hold: this.publicHold(open), again: true });
+    if (this.sql.exec("SELECT COUNT(*) AS n FROM holds WHERE visitor = ? AND created > ?", v.id, now - 24 * 3600e3).one().n >= 10) return err("You've asked for 10 holds today. Message the artists directly for more.", 429);
+    const id = "h" + newToken().slice(0, 12).toLowerCase();
+    const note = clean(body.note, 160);
+    this.sql.exec("INSERT INTO holds (id, artist, piece, title, visitor, name, phone, email, note, status, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'asked', ?, ?)",
+      id, a.id, pc.id, pc.title || "Untitled", v.id, name, phone, email, note, now, now);
+    // Keep what they typed for next time, and save the piece to their favorites.
+    this.sql.exec("UPDATE visitors SET name = ?, phone = ?, email = ?, last_active = ? WHERE id = ?", name, phone, email, now, v.id);
+    if (email !== (v.email || "")) this.sql.exec("UPDATE visitors SET confirmed = 0, welcome_sent = 0 WHERE id = ?", v.id);
+    this.sql.exec(`INSERT INTO favs (visitor, k, type, booth, artist, piece, created) VALUES (?, ?, 'piece', ?, ?, ?, ?) ON CONFLICT(visitor, k) DO NOTHING`,
+      v.id, `p:${a.id}:${pc.id}`, normBooth(a.booth), a.id, pc.id, now);
+    const title = pc.title || "a piece";
+    this.ctx.waitUntil(this.pushTo([a.id], () => ({ title: `Hold request: ${title}`, body: `${name} asks you to hold it${note ? `: "${note}"` : "."} Tap to answer.`, url: `/s/${this.code}#holds`, tag: "hold-" + id, urgent: true })));
+    if (!this.hasPush(a.id) && mailReady(this.env) && okEmailish(a.email || "")) {
+      const m = renderMail({
+        intro: `${name} asked you to hold ${title} at ${show.name}.${note ? ` They said: "${note}"` : ""}`,
+        cta: "Answer in Show Chat", ctaUrl: `${this.origin}/s/${this.code}#holds`,
+        footer: ["You're getting this by email because notifications aren't on for Show Chat on your phone."],
+      });
+      this.ctx.waitUntil(sendMail(this.env, { to: a.email, subject: `Hold request: ${title}`, ...m, tag: "hold" }));
+    }
+    for (const ws of this.ctx.getWebSockets(a.id)) try { ws.send(JSON.stringify({ t: "insights" })); } catch {}
+    return json({ hold: this.publicHold(this.sql.exec("SELECT * FROM holds WHERE id = ?", id).one()) });
+  }
+  // The artist answers: hold for 24 or 48 hours, decline, release a hold, or mark the piece sold.
+  async holdDecide(me, body, show) {
+    const h = this.sql.exec("SELECT * FROM holds WHERE id = ? AND artist = ?", String(body.id || ""), me.id).toArray()[0];
+    if (!h) return err("That hold request isn't there any more.", 404);
+    const now = Date.now();
+    const act = String(body.do || "");
+    let status, until = h.until;
+    if (act === "hold") {
+      const hours = [24, 48, 72].includes(Number(body.hours)) ? Number(body.hours) : 24;
+      status = "held"; until = now + hours * 3600e3;
+    } else if (act === "decline") status = "declined";
+    else if (act === "release") status = "released";
+    else if (act === "sold") status = "sold";
+    else return err("Pick hold, decline, release or sold.");
+    this.sql.exec("UPDATE holds SET status = ?, until = ?, reminded = 0, updated = ? WHERE id = ?", status, until, now, h.id);
+    if (status === "sold") {
+      const g = this.gallery(me.id);
+      if (g.pieces.some((x) => x.id === h.piece && !x.sold)) { for (const x of g.pieces) if (x.id === h.piece) x.sold = true; this.saveGallery(me, g); }
+    }
+    // Tell the visitor, on their phone if they turned on notifications, and by email when email is set up.
+    const when = new Date(until).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: show.tz || "America/New_York" });
+    const msg = {
+      held: [`${me.name} is holding ${h.title} for you`, `Until ${when}. Message ${me.name.split(/\s+/)[0]} to arrange the rest.`],
+      declined: [`${me.name} can't hold ${h.title}`, "You can still message them about it."],
+      released: [`${me.name} released the hold on ${h.title}`, "Message them if you're still interested."],
+      sold: [`${h.title} is marked sold`, `Thank you from ${me.name}.`],
+    }[status];
+    const url = `/v/${this.code}#saved`;
+    this.ctx.waitUntil(this.pushTo([h.visitor], () => ({ title: msg[0], body: msg[1], url, tag: "hold-" + h.id })));
+    const v = this.visitorRow(h.visitor);
+    if (v && mailReady(this.env) && okEmailish(h.email || "")) {
+      const m = renderMail({ intro: `${msg[0]}. ${msg[1]}`, cta: "Open your favorites", ctaUrl: `${this.origin}/v/${this.code}?k=${v.link_key}#saved`, footer: [`You asked ${me.name} to hold this at ${show.name}.`] });
+      this.ctx.waitUntil(sendMail(this.env, { to: h.email, subject: msg[0], ...m, replyTo: me.email, tag: "hold" }));
+    }
+    await this.scheduleAlarm();
+    return json({ hold: this.publicHold(this.sql.exec("SELECT * FROM holds WHERE id = ?", h.id).one(), true) });
+  }
+  holdsFor(memberId) {
+    return this.sql.exec("SELECT * FROM holds WHERE artist = ? ORDER BY created DESC LIMIT 200", memberId).toArray().map((h) => this.publicHold(this.liveHold(h), true));
+  }
+  // One alarm per show for timed work: a reminder two hours before a hold ends, and tidying holds that ended.
+  async scheduleAlarm() {
+    const now = Date.now();
+    const next = this.sql.exec("SELECT MIN(CASE WHEN reminded = 0 AND until - 7200000 > ? THEN until - 7200000 ELSE until END) AS t FROM holds WHERE status = 'held'", now).one().t;
+    if (next) await this.ctx.storage.setAlarm(Math.max(next, now + 1000));
+  }
+  async alarm() {
+    const where = this.kvGet("where") || {};
+    this.code = this.code || where.code; this.origin = this.origin || where.origin || "";
+    if (!this.code) return;
+    const now = Date.now();
+    for (const h of this.sql.exec("SELECT * FROM holds WHERE status = 'held' AND reminded = 0 AND until > ? AND until - 7200000 <= ?", now, now).toArray()) {
+      this.sql.exec("UPDATE holds SET reminded = 1 WHERE id = ?", h.id);
+      await this.pushTo([h.artist], () => ({ title: `Your hold on ${h.title} ends soon`, body: `${h.name}'s hold ends in under 2 hours. Tap to extend, release or mark it sold.`, url: `/s/${this.code}#holds`, tag: "hold-" + h.id }));
+    }
+    for (const h of this.sql.exec("SELECT * FROM holds WHERE status = 'held' AND until <= ?", now).toArray()) {
+      this.sql.exec("UPDATE holds SET status = 'lapsed', updated = ? WHERE id = ?", now, h.id);
+      await this.pushTo([h.artist], () => ({ title: `The hold on ${h.title} has ended`, body: `It shows as available again. ${h.name} can still message you.`, url: `/s/${this.code}#holds`, tag: "hold-" + h.id }));
+    }
+    await this.scheduleAlarm();
+  }
   visitorConfirm(v) {
     this.sql.exec("UPDATE visitors SET confirmed = 1, last_active = ? WHERE id = ?", Date.now(), v.id);
     return json({ visitor: this.publicVisitor(this.visitorRow(v.id)) });
@@ -404,7 +531,7 @@ export class ShowRoom extends DurableObject {
   }
   visitorMe(v, show) {
     this.sql.exec("UPDATE visitors SET last_active = ? WHERE id = ?", Date.now(), v.id);
-    return json({ visitor: this.publicVisitor(v), favs: this.visitorFavs(v), show: this.showInfo(show) });
+    return json({ visitor: this.publicVisitor(v), favs: this.visitorFavs(v), holds: this.visitorHolds(v.id), show: this.showInfo(show) });
   }
   visitorUpdate(v, body, show) {
     const name = body.name !== undefined ? clean(body.name, LIMITS.name) : v.name;
@@ -539,7 +666,7 @@ export class ShowRoom extends DurableObject {
     const sales = this.sql.exec("SELECT * FROM sales WHERE artist = ? ORDER BY created DESC LIMIT 200", me.id).toArray().map((x) => this.publicSale(x));
     return json({
       savers: st.savers.size, visits: st.visits, perPiece: st.perPiece, boothHearts: st.boothHearts, snaps: st.snaps, early: st.early,
-      pieces: st.pieces, hours: st.hours, rank: this.rankOf(me), leads: leads.slice(0, 500), sales, followers: followed.size,
+      pieces: st.pieces, hours: st.hours, rank: this.rankOf(me), leads: leads.slice(0, 500), sales, followers: followed.size, holds: this.holdsFor(me.id),
       commission: show.commission || 0, salesShared: !!(show.commission || me.share_sales),
     });
   }
@@ -714,6 +841,8 @@ export class ShowRoom extends DurableObject {
       if (path === "/init" && method === "POST") return this.init(await readJson(req));
       const show = this.show();
       if (!show) return err("There's no show with that code.", 404);
+      // Alarms run with no request, so they need to know the show's code and address from an earlier one.
+      if (this.code && !this._whereKept) { const w = this.kvGet("where"); if (!w || w.code !== this.code || w.origin !== this.origin) this.kvSet("where", { code: this.code, origin: this.origin }); this._whereKept = true; }
 
       if (path === "/info") return json({ show: this.showInfo(show) });
       if (path === "/artist") return this.artistInfo(url.searchParams.get("id"), show);
@@ -748,6 +877,7 @@ export class ShowRoom extends DurableObject {
         if (path === "/visitor/visit" && method === "POST") return this.visitorVisit(p.row, await readJson(req));
         if (path === "/visitor/follow" && method === "POST") return this.visitorFollow(p.row, await readJson(req), show);
         if (path === "/visitor/confirm" && method === "POST") return this.visitorConfirm(p.row);
+        if (path === "/visitor/hold" && method === "POST") return this.holdAsk(p.row, await readJson(req), show);
         return err("Not found", 404);
       }
 
@@ -769,6 +899,7 @@ export class ShowRoom extends DurableObject {
       if (path === "/group/leave" && method === "POST") return this.groupLeave(p.row, await readJson(req), show);
       if (path === "/insights") return this.insights(p.row, show);
       if (path === "/sale" && method === "POST") return this.recordSale(p.row, await readJson(req), show);
+      if (path === "/hold/decide" && method === "POST") return this.holdDecide(p.row, await readJson(req), show);
 
       if (p.row.role !== "director") return err("Only the show director can do that.", 403);
       if (path === "/show" && method === "POST") return this.updateShow(show, await readJson(req));
@@ -998,7 +1129,7 @@ export class ShowRoom extends DurableObject {
   artistInfo(id, show) {
     const a = this.member(id);
     if (!a) return err("This artist isn't in the show chat any more.", 404);
-    return json({ artist: this.publicMember(a), show: this.showInfo(show), gallery: this.gallery(a.id) });
+    return json({ artist: this.publicMember(a), show: this.showInfo(show), gallery: this.publicGallery(a.id) });
   }
 
   async buyerStart(body, show) {
@@ -1497,7 +1628,7 @@ export class ShowRoom extends DurableObject {
     const artists = {}, posts = [];
     // The director can show their own work too, so the feed takes pieces from every member who posted some.
     for (const m of this.sql.exec("SELECT * FROM members WHERE removed = 0 AND role IN ('artist', 'director')").toArray()) {
-      const g = this.gallery(m.id);
+      const g = this.publicGallery(m.id);
       if (!g.pieces.length) continue;
       const pm = this.publicMember(m);
       artists[m.id] = { id: pm.id, name: pm.name, booth: pm.booth, medium: pm.medium, photo: pm.photo, instagram: pm.instagram, bio: pm.bio };
