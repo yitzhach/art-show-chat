@@ -44,8 +44,8 @@ Show Chat's own part in these: a "Join the collector circle" option in the Follo
 1. Round 2 order (G+F, J, I, H, K)?
 2. Video calls: Cloudflare Calls built in, or a Jitsi link?
 3. `wall-core.js`: copy it into Show Chat, or load it from the site?
-4. The credit's name (thank-you, credit or gift), how the amount is set, and whether it expires.
-5. Works in progress in first look: yes or no?
+
+Decided by Isaac on Dec 1: it's called the **collector thank-you**. Prices stay the same for everyone. The thank-you is perks and benefits (possibly a thank-you painting) with no dollar value, it grows with multi-year commitment over a one-year term, and it's offered by invitation, low-key. First look can include pieces in progress. All of this is recorded in Art-Talk-Back#70.
 
 ## Related repos (read-only from here unless an issue says otherwise)
 
