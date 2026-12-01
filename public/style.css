@@ -761,3 +761,16 @@ html.sheet-open .app { filter: none; }
 .iconbtn { min-width: 44px; min-height: 44px; }
 .sheet:focus { outline: none; }
 :focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 2px; }
+
+/* Guest comment protection: the hidden bot trap, the Turnstile box (only visible when it needs a tap), and held comments */
+.hp { position: absolute !important; left: -10000px !important; top: auto; width: 1px; height: 1px; overflow: hidden; }
+.tsbox { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 1000; }
+.tsbox:empty { display: none; }
+.heldhint { margin: 12px 16px 4px; }
+.held { margin: 10px 16px; padding: 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.held .heldtop { display: flex; gap: 10px; align-items: center; }
+.held .heldtop .grow { display: flex; flex-direction: column; min-width: 0; }
+.held .cover { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; flex: none; }
+.held .flag { font-size: 13px; font-weight: 600; color: var(--danger, #c0392b); }
+.held p { margin: 8px 0 10px; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+.held .btnrow { display: flex; gap: 8px; flex-wrap: wrap; }

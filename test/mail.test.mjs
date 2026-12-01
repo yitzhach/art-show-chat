@@ -13,7 +13,7 @@ const mock = http.createServer((req, res) => {
 }).listen(MOCK, "127.0.0.1");
 
 function startWorker(vars) {
-  const args = ["wrangler", "dev", "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", `/tmp/asc-mail-${Date.now()}`];
+  const args = ["wrangler", "dev", "--local", "--var", "AI_SCREEN:off", "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", `/tmp/asc-mail-${Date.now()}`];
   for (const [k, v] of Object.entries(vars)) args.push("--var", `${k}:${v}`);
   const p = spawn("npx", args, { stdio: ["ignore", "pipe", "pipe"], detached: true });
   return new Promise((resolve, reject) => {
