@@ -262,7 +262,7 @@ function postCard(code, post, a, ctx) {
   const recent = (post.recent || []).map((c) => `<p class="cline"><b>${esc(c.name)}</b>${kindTag(c)} ${linkify(c.body)}</p>`).join("");
   return `<article class="post" data-post="${esc(key)}">
     <header class="post-h">${avatar(a, "sm")}<span class="grow"><b>${esc(a.name)}</b><span class="small">${esc([a.booth ? "Booth " + a.booth : "", a.medium].filter(Boolean).join(" · "))}</span></span>${a.booth ? `<span class="booth">${esc(a.booth)}</span>` : ""}</header>
-    <button type="button" class="post-img" data-post-img="${esc(key)}" aria-label="Open ${esc(title)}"><img src="${esc(imgUrl(code, pc.img))}" alt="${esc(title)}" loading="lazy">${pc.sold ? `<span class="soldtag">Sold</span>` : ""}<span class="burst" aria-hidden="true">${HEART(true)}</span></button>
+    <button type="button" class="post-img" data-post-img="${esc(key)}" aria-label="Open ${esc(title)}"><img src="${esc(imgUrl(code, pc.img))}" alt="${esc(title)}" loading="lazy">${pc.sold ? `<span class="soldtag">Sold</span>` : holdTag(pc)}<span class="burst" aria-hidden="true">${HEART(true)}</span></button>
     <div class="post-act">${ctx.canLike ? `<button type="button" class="pa ${liked ? "on" : ""}" data-like="${esc(key)}" aria-pressed="${liked}" aria-label="${liked ? "Liked. Tap to unlike" : "Like " + esc(title)}">${HEART(liked)}</button>` : ""}
       <button type="button" class="pa" data-open-post="${esc(key)}" aria-label="Comments">${ICON.comment}</button>
       ${ctx.dm && !ctx.own(a.id) ? `<a class="pa" ${ctx.dm(a, pc)} aria-label="Message ${esc(a.name)} about ${esc(title)}">${ICON.plane}</a>` : ""}
@@ -318,16 +318,17 @@ async function sendComment(code, token, body, form) {
   return r;
 }
 const HELD_NOTE = "Thanks! Your comment will show once the show has had a quick look at it.";
+const holdTag = (pc) => (pc.held && !pc.sold ? `<span class="soldtag holdtag">On hold</span>` : "");
 function postDetailHtml(code, a, pc, comments, ctx) {
   const key = `${a.id}.${pc.id}`, title = pc.title || "Untitled", liked = ctx.liked ? ctx.liked(a.id, pc.id) : false;
   const list = comments == null ? `<p class="small center">Loading comments…</p>` : comments.length ? comments.map((c) => `<div class="cmt" data-cid="${esc(c.id)}">${avatar({ id: c.by, name: c.name }, "xs")}<div class="grow"><p><b>${esc(c.name)}</b>${kindTag(c)} ${linkify(c.body)}</p><span class="small">${ago(c.ts)}${c.by === ctx.me || ctx.mod ? ` · <button type="button" class="linkish danger" data-c-del="${esc(c.id)}">Remove</button>` : ""}</span></div></div>`).join("")
     : `<p class="small center">No comments yet. Say what you love about it, or ask a question.</p>`;
   return `<div class="postd" data-post="${esc(key)}">
     <header class="post-h">${avatar(a, "sm")}<span class="grow"><b>${esc(a.name)}</b><span class="small">${esc([a.booth ? "Booth " + a.booth : "", a.medium].filter(Boolean).join(" · "))}</span></span></header>
-    <button type="button" class="post-img" data-photo="${esc(imgUrl(code, pc.img))}" aria-label="Open photo full screen"><img src="${esc(imgUrl(code, pc.img))}" alt="${esc(title)}">${pc.sold ? `<span class="soldtag">Sold</span>` : ""}</button>
+    <button type="button" class="post-img" data-photo="${esc(imgUrl(code, pc.img))}" aria-label="Open photo full screen"><img src="${esc(imgUrl(code, pc.img))}" alt="${esc(title)}">${pc.sold ? `<span class="soldtag">Sold</span>` : holdTag(pc)}</button>
     <div class="post-act">${ctx.canLike ? `<button type="button" class="pa ${liked ? "on" : ""}" data-like="${esc(key)}" aria-pressed="${liked}" aria-label="${liked ? "Liked. Tap to unlike" : "Like"}">${HEART(liked)}</button>` : ""}<span class="grow"></span>${pc.price ? `<span class="price">${esc(pc.price)}</span>` : ""}</div>
     <div class="post-body"><p class="ptitle"><b>${esc(title)}</b>${pc.note ? ` <span class="small">${esc(pc.note)}</span>` : ""}${pc.sold ? ` <span class="small">· Sold</span>` : ""}</p>
-      ${ctx.dm && !ctx.own(a.id) ? `<a class="btn small dmbtn" ${ctx.dm(a, pc)}>${ICON.plane} ${esc(ctx.dmLabel || "Message " + (a.name || "").split(/\s+/)[0] + " about this")}</a>` : ""}
+      ${ctx.dm && !ctx.own(a.id) ? `<a class="btn small dmbtn" ${ctx.dm(a, pc)}>${ICON.plane} ${esc(ctx.dmLabel || "Message " + (a.name || "").split(/\s+/)[0] + " about this")}</a>` : ""}${ctx.hold && !ctx.own(a.id) ? ctx.hold(a, pc) : ""}
       <p class="label" style="margin-top:14px">Comments</p><div class="cmts">${list}</div></div>
   </div>`;
 }
@@ -1050,7 +1051,7 @@ function ChatApp(code, sess) {
       else if (d.t === "sync") sync();
       else if (d.t === "react") { applyReactions([d]); save(); render({ soft: true }); }
       else if (d.t === "typing") gotTyping(d);
-      else if (d.t === "insights") { if (view() === "insights" || view() === "buyers") loadIns(); }
+      else if (d.t === "insights") { if (["insights", "buyers", "holds"].includes(view())) loadIns(); }
       else if (d.t === "comment") onComment(d);
       else if (d.t === "held") { if (isDirector()) sync(); }
     };
@@ -1170,7 +1171,7 @@ function ChatApp(code, sess) {
   const navStack = [];
   let navAnim = "";
   const go = (v) => { const cur = view(); if (cur !== v) { navStack.push(cur); if (navStack.length > 30) navStack.shift(); navAnim = "push"; } location.hash = v; };
-  const parentOf = (v) => v === "held" ? "feed" : v === "insights" || v === "comments" ? "buyers" : v.startsWith("post:") ? "feed" : v.startsWith("buy:") ? "buyers" : v.startsWith("dm:") ? "dms" : v.startsWith("ginfo:") ? "g:" + v.slice(6) : v.startsWith("g:") || v === "newgroup" ? "groups" : "group";
+  const parentOf = (v) => v === "held" ? "feed" : v === "insights" || v === "comments" || v === "holds" ? "buyers" : v.startsWith("post:") ? "feed" : v.startsWith("buy:") ? "buyers" : v.startsWith("dm:") ? "dms" : v.startsWith("ginfo:") ? "g:" + v.slice(6) : v.startsWith("g:") || v === "newgroup" ? "groups" : "group";
   function goBack(swiped) {
     navAnim = swiped === true ? "fade" : "pop";
     const v = view();
@@ -1418,7 +1419,7 @@ function ChatApp(code, sess) {
     const g = S.gallery, ng = g.booth.length + g.pieces.length;
     const galRow = `<button class="galrow" data-go="booth"><span class="grow"><b>Booth and pieces</b><span class="small">${ng ? esc(galSummary().replace("On your QR page now: ", "On your QR page: ")) : "Add photos so buyers can tap a piece to ask about it"}</span></span><span aria-hidden="true">›</span></button>`;
     return `<section class="screen root">${topBar("Buyers")}${banners()}
-      <div class="scroll">${galRow}${commentsRow()}${insightsRow()}${rows.length ? rows.map(({ b, last, n }) => `<button class="convo ${n ? "unread" : ""}" data-go="buy:${b.id}">${avatar({ id: b.id, name: b.name || "Visitor" })}<span class="who"><span class="top"><span class="nm">${esc(b.name || "Visitor")}</span>${b.phone ? `<span class="pill">Text</span>` : b.email ? `<span class="pill">Email</span>` : ""}${last ? `<span class="time">${fmtShort(last.ts)}</span>` : ""}</span><span class="pv">${last ? esc((last.from === S.me.id ? "You: " : "") + (last.body || (last.meta && last.meta.img ? "Photo" : ""))) : ""}</span></span>${n ? `<span class="badge">${n}</span>` : ""}</button>`).join("")
+      <div class="scroll">${galRow}${holdsRow()}${commentsRow()}${insightsRow()}${rows.length ? rows.map(({ b, last, n }) => `<button class="convo ${n ? "unread" : ""}" data-go="buy:${b.id}">${avatar({ id: b.id, name: b.name || "Visitor" })}<span class="who"><span class="top"><span class="nm">${esc(b.name || "Visitor")}</span>${b.phone ? `<span class="pill">Text</span>` : b.email ? `<span class="pill">Email</span>` : ""}${last ? `<span class="time">${fmtShort(last.ts)}</span>` : ""}</span><span class="pv">${last ? esc((last.from === S.me.id ? "You: " : "") + (last.body || (last.meta && last.meta.img ? "Photo" : ""))) : ""}</span></span>${n ? `<span class="badge">${n}</span>` : ""}</button>`).join("")
         : `<div class="empty"><p>When a buyer scans your QR card and sends a message, it shows up here.</p><a class="btn small" href="/s/${esc(code)}/cards?only=me">${ICON.qr} Your QR card</a></div>`}</div>${tabsHtml("buyers")}</section>`;
   }
   function vBuyer(bid) {
@@ -1630,7 +1631,7 @@ function ChatApp(code, sess) {
     if (insBusy) return; insBusy = true; S.insAt = Date.now();
     const r = await api(`/show/${code}/insights`, { token });
     insBusy = false;
-    if (r.ok) { S.ins = r.data; S.insAt = Date.now(); if (view() === "insights" || view() === "buyers") { lastHtml = ""; render(); } }
+    if (r.ok) { S.ins = r.data; S.insAt = Date.now(); if (["insights", "buyers", "holds"].includes(view())) { lastHtml = ""; render(); } }
     else if (r.status === 401) signedOut();
   }
   async function loadData() {
@@ -1737,6 +1738,33 @@ function ChatApp(code, sess) {
   }
   // Artists post pieces, and so can the director, who often exhibits too.
   const canPost = () => S.me.role === "artist" || isDirector();
+  // Hold requests from visitors: the artist holds a piece for a day or two, or says no.
+  function holdsRow() {
+    if (S.me.role !== "artist" || !S.ins || !(S.ins.holds || []).length) return "";
+    const n = S.ins.holds.filter((h) => h.status === "asked").length, held = S.ins.holds.filter((h) => h.status === "held").length;
+    return `<button class="galrow" data-go="holds"><span class="grow"><b>Hold requests</b><span class="small">${n ? `${n} waiting for your answer` : held ? `${held} piece${held === 1 ? "" : "s"} on hold` : "Earlier requests"}</span></span>${n ? `<span class="badge red">${n}</span>` : `<span aria-hidden="true">›</span>`}</button>`;
+  }
+  function vHolds() {
+    const i = S.ins;
+    if (!i) { loadIns(); return `<section class="screen">${subBar("Hold requests", esc(S.show.name))}<div class="boot">Loading…</div></section>`; }
+    const word = { asked: "Waiting for you", held: "On hold", declined: "Declined", released: "Released", lapsed: "Hold ended", sold: "Sold" };
+    const row = (h) => {
+      const fn = h.name ? h.name.split(/\s+/)[0] : "";
+      const hi = `Hi${fn ? " " + fn : ""}, it's ${S.me.name} from ${S.show.name}, about ${h.title}.`;
+      const acts = h.status === "asked" ? `<button type="button" class="btn small" data-act="hold" data-id="${esc(h.id)}" data-do="hold" data-hours="24">Hold 24 hours</button><button type="button" class="btn small ghost" data-act="hold" data-id="${esc(h.id)}" data-do="hold" data-hours="48">48 hours</button><button type="button" class="btn small ghost" data-act="hold" data-id="${esc(h.id)}" data-do="decline">Can't hold</button>`
+        : h.status === "held" ? `<button type="button" class="btn small" data-act="hold" data-id="${esc(h.id)}" data-do="sold">Mark sold</button><button type="button" class="btn small ghost" data-act="hold" data-id="${esc(h.id)}" data-do="hold" data-hours="24">Extend 24 hours</button><button type="button" class="btn small ghost" data-act="hold" data-id="${esc(h.id)}" data-do="release">Release</button>` : "";
+      const reach = `${h.phone ? `<a class="btn small ghost" href="${esc(smsHref(h.phone, hi))}">Text</a>` : ""}${h.email ? `<a class="btn small ghost" href="${esc(mailHref(h.email, `${h.title}, from ${S.me.name}`, `${hi}\n\n${S.me.name}`))}">Email</a>` : ""}`;
+      return `<div class="card holdcard"><div class="holdhead"><b>${esc(h.title)}</b><span class="small">${esc(h.name)} · ${esc(word[h.status] || h.status)}${h.status === "held" ? ` until ${esc(holdWhen(h.until))}` : ""} · ${esc(fmtShort(h.created))}</span>${h.note ? `<span class="small">"${esc(h.note)}"</span>` : ""}</div>
+        <div class="btnrow">${acts}${reach}</div></div>`;
+    };
+    const open = i.holds.filter((h) => h.status === "asked" || h.status === "held"), past = i.holds.filter((h) => !(h.status === "asked" || h.status === "held"));
+    return `<section class="screen">${subBar("Hold requests", esc(S.show.name))}
+      <div class="scroll"><div class="pad">
+        <p class="hint">A hold shows the piece as <b>On hold</b> to other visitors until it ends. You get a reminder 2 hours before. Nothing is charged here.</p>
+        ${open.length ? open.map(row).join("") : `<p class="small">No open requests.</p>`}
+        ${past.length ? `<p class="label">Earlier</p>${past.map(row).join("")}` : ""}
+      </div></div></section>`;
+  }
   function commentsRow() {
     if (!canPost()) return "";
     const n = newComments(), total = S.comments.length;
@@ -1889,7 +1917,7 @@ function ChatApp(code, sess) {
   let lastHtml = "";
   function render(opts = {}) {
     const v = view();
-    if (opts.soft && ["refer", "me", "people", "booth", "insights", "visitors", "comments"].includes(v)) { updateBadges(); return; }
+    if (opts.soft && ["refer", "me", "people", "booth", "insights", "visitors", "comments", "holds"].includes(v)) { updateBadges(); return; }
     const prevScroller = $("#scroller");
     const listScroll = !prevScroller && $(".scroll", app), listTop = listScroll ? listScroll.scrollTop : 0;
     const wasAtBottom = !prevScroller || nearBottom(prevScroller);
@@ -1916,6 +1944,7 @@ function ChatApp(code, sess) {
     else if (v === "welcome") html = vWelcome();
     else if (v === "booth") html = vBooth();
     else if (v === "insights") html = vInsights();
+    else if (v === "holds") html = vHolds();
     else if (v === "visitors" && isDirector()) html = vVisitors();
     else if (v === "feed") html = vFeed();
     else if (v === "comments") html = vComments();
@@ -2077,6 +2106,13 @@ function ChatApp(code, sess) {
       const r = await api(`/show/${code}/recap/send`, { method: "POST", token, timeout: 60000 });
       toast(r.ok ? `Sent ${r.data.sent} recap email${r.data.sent === 1 ? "" : "s"}${r.data.left ? `, ${r.data.left} left: press again` : ""}` : r.data.error || "Couldn't send.");
       return loadData();
+    }
+    if (act === "hold") {
+      const r = await api(`/show/${code}/hold/decide`, { method: "POST", token, body: { id: t.dataset.id, do: t.dataset.do, hours: Number(t.dataset.hours) || undefined } });
+      if (!r.ok) return toast(r.data.error || "Couldn't save that. Check your signal.");
+      const h = r.data.hold;
+      toast({ held: `On hold until ${holdWhen(h.until)}. ${h.name.split(/\s+/)[0]} has been told.`, declined: `${h.name.split(/\s+/)[0]} has been told.`, released: "Released. It shows as available again.", sold: "Marked sold" }[h.status] || "Saved");
+      return loadIns();
     }
     if (act === "sale-del") {
       if (!confirm("Remove this recorded sale?")) return;
@@ -2424,6 +2460,7 @@ async function Buyer(code, artistId) {
     me: sessions()[code] ? sessions()[code].id : (V.S.me || {}).id, mod: !!(sessions()[code] && sessions()[code].id === artistId), canLike: true,
     liked: (aid, pid) => V.isFav(`p:${aid}:${pid}`), own: (id) => !!(sessions()[code] && sessions()[code].id === id),
     dm: (a, pc) => `href="#" data-ask="${esc(pc.id)}"`, dmLabel: `Ask ${first()} about this`,
+    hold: sessions()[code] ? null : (a, pc) => holdBtn(V, artistId, pc, "btn small ghost dmbtn"),
   });
   // Tap a piece: it opens as a post with its comments, in a sheet over the page.
   function openPost(pid) {
@@ -2439,6 +2476,8 @@ async function Buyer(code, artistId) {
     SHEET.pid = pid;
     loadComments(code, artistId, pid).then(draw);
     w.addEventListener("click", async (e) => {
+      const hb = e.target.closest("[data-hold]");
+      if (hb) { closeSheet(true); return holdFlow(V, A(), pc); }
       const ask = e.target.closest("[data-ask]");
       if (ask) { e.preventDefault(); closeSheet(); B.piece = ask.dataset.ask; render(); const box = $("#b-msg") || $("#b-input"); if (box) { box.focus(); box.scrollIntoView({ block: "center", behavior: "smooth" }); } return; }
       const lk = e.target.closest("[data-like]");
@@ -2489,9 +2528,9 @@ async function Buyer(code, artistId) {
       const on = B.piece === pc.id, title = pc.title || "Untitled";
       const hk = `p:${artistId}:${pc.id}`, hon = V.isFav(hk);
       const nc = cCount(pc.id);
-      return `<div class="pcard ${on ? "on" : ""} ${pc.sold ? "sold" : ""}"><div class="pimgwrap"><button type="button" class="pimg" data-open-piece="${esc(pc.id)}" aria-label="Open ${esc(title)} and its comments"><img src="${esc(imgUrl(code, pc.thumb || pc.img))}" alt="${esc(title)}" loading="lazy">${pc.sold ? `<span class="soldtag">Sold</span>` : ""}${nc ? `<span class="ccount">${ICON.comment}${nc}</span>` : ""}</button><button type="button" class="heart ${hon ? "on" : ""}" data-bfav="${esc(pc.id)}" aria-pressed="${hon}" aria-label="${hon ? "Saved. Tap to remove" : "Save " + esc(title)}">${HEART(hon)}</button></div>
+      return `<div class="pcard ${on ? "on" : ""} ${pc.sold ? "sold" : ""}"><div class="pimgwrap"><button type="button" class="pimg" data-open-piece="${esc(pc.id)}" aria-label="Open ${esc(title)} and its comments"><img src="${esc(imgUrl(code, pc.thumb || pc.img))}" alt="${esc(title)}" loading="lazy">${pc.sold ? `<span class="soldtag">Sold</span>` : holdTag(pc)}${nc ? `<span class="ccount">${ICON.comment}${nc}</span>` : ""}</button><button type="button" class="heart ${hon ? "on" : ""}" data-bfav="${esc(pc.id)}" aria-pressed="${hon}" aria-label="${hon ? "Saved. Tap to remove" : "Save " + esc(title)}">${HEART(hon)}</button></div>
         <span class="pt">${esc(title)}</span>${pc.price || pc.note ? `<span class="pp">${esc([pc.price, pc.note].filter(Boolean).join(" · "))}</span>` : ""}
-        <button type="button" class="btn small ${on ? "" : "ghost"}" data-piece="${esc(pc.id)}" aria-pressed="${on}">${on ? "Asking about this" : "Ask about this"}</button></div>`;
+        <button type="button" class="btn small ${on ? "" : "ghost"}" data-piece="${esc(pc.id)}" aria-pressed="${on}">${on ? "Asking about this" : "Ask about this"}</button>${sessions()[code] ? "" : holdBtn(V, artistId, pc, "btn small plain")}</div>`;
     }).join("");
     return `<div class="gallery">${shots ? `<p class="label">At the booth</p>${shots}` : ""}${pcs ? `<p class="label">${grid ? "Tap a piece to ask about it" : "Pieces"}</p><div class="${grid ? "pgrid" : "pstrip"}">${pcs}</div>` : ""}</div>`;
   }
@@ -2647,6 +2686,8 @@ async function Buyer(code, artistId) {
       return;
     }
     if (e.target.closest("[data-follow]")) return followFlow(V, A(), !!(B.show && B.show.mail));
+    const hb = e.target.closest("[data-hold]");
+    if (hb) { const pc = pieceById(hb.dataset.hold.split(".")[1]); if (pc) holdFlow(V, A(), pc); return; }
     if (e.target.closest("[data-bfav-booth]")) {
       const n = boothN(), on = !V.isFav("b:" + n);
       V.setFav({ type: "booth", booth: n, artist: artistId, on }, { type: "booth", booth: n, artist: { id: artistId, name: A().name, booth: A().booth } });
@@ -2700,10 +2741,10 @@ const visitorStates = {};
 function visitorState(code) {
   if (visitorStates[code]) return visitorStates[code];
   const K = "asc.v." + code;
-  const S = Object.assign({ token: null, me: null, favs: [], ops: [], via: "" }, store.get(K, {}));
+  const S = Object.assign({ token: null, me: null, favs: [], ops: [], via: "", holds: [] }, store.get(K, {}));
   let flushing = false, tries = 0, timer = null, starting = null;
   const listeners = new Set();
-  const save = () => store.set(K, { token: S.token, me: S.me, favs: S.favs, ops: S.ops, via: S.via });
+  const save = () => store.set(K, { token: S.token, me: S.me, favs: S.favs, ops: S.ops, via: S.via, holds: S.holds });
   const emit = () => { for (const fn of listeners) try { fn(); } catch {} };
   const memberHere = () => !!sessions()[code];
   async function ensure(via = "show") {
@@ -2725,7 +2766,7 @@ function visitorState(code) {
     const r = await api(`/show/${code}/visitor/me`, { token: S.token });
     if (r.status === 401) { S.token = null; S.me = null; save(); return; }
     if (!r.ok) return;
-    S.me = r.data.visitor; S.favs = applyOps(r.data.favs); save(); emit();
+    S.me = r.data.visitor; S.favs = applyOps(r.data.favs); S.holds = r.data.holds || []; save(); emit();
   }
   async function flush() {
     if (flushing || !S.ops.length) return;
@@ -2788,8 +2829,17 @@ function visitorState(code) {
     if (r.ok) { S.me = r.data.visitor; save(); emit(); }
     return r;
   }
+  // The newest hold request this visitor made for a piece, if any.
+  const holdOf = (aid, pid) => (S.holds || []).find((h) => h.artist === aid && h.piece === pid) || null;
+  async function hold(body) {
+    const t = await ensure();
+    if (!t) return { ok: false, data: { error: "No signal right now. Try again when you're connected." } };
+    const r = await api(`/show/${code}/visitor/hold`, { method: "POST", token: t, body });
+    if (r.ok) { S.holds = [r.data.hold, ...(S.holds || []).filter((h) => h.id !== r.data.hold.id)]; save(); emit(); sync(); }
+    return r;
+  }
   addEventListener("online", () => { tries = 0; flush(); sync(); });
-  const api_ = { S, ensure, sync, flush, setFav, isFav, visit, update, adopt, follows, follow, on: (fn) => listeners.add(fn), off: (fn) => listeners.delete(fn), link: () => (S.token ? `${SITE}/v/${code}?k=${S.token}#saved` : "") };
+  const api_ = { S, ensure, sync, flush, setFav, isFav, visit, update, adopt, follows, follow, holdOf, hold, on: (fn) => listeners.add(fn), off: (fn) => listeners.delete(fn), link: () => (S.token ? `${SITE}/v/${code}?k=${S.token}#saved` : "") };
   visitorStates[code] = api_;
   if (S.ops.length) setTimeout(flush, 300);
   return api_;
@@ -2799,6 +2849,42 @@ function visitorState(code) {
 function followBtn(V, a, cls = "btn small") {
   const on = V.follows(a.id);
   return `<button type="button" class="${cls} ${on ? "ghost" : ""} followbtn" data-follow="${esc(a.id)}" aria-pressed="${on}">${on ? "Following" : "Follow"}</button>`;
+}
+// Ask to hold: the button's words follow the request (asked, held for you, on hold for someone else).
+function holdWhen(ts) { return new Date(ts).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }); }
+function holdBtn(V, aid, pc, cls = "btn small ghost") {
+  if (pc.sold) return "";
+  const h = V.holdOf(aid, pc.id);
+  if (h && h.status === "asked") return `<button type="button" class="${cls} holdbtn" disabled>Hold asked</button>`;
+  if (h && h.status === "held" && h.until > Date.now()) return `<button type="button" class="${cls} holdbtn" disabled>Held for you</button>`;
+  if (pc.held) return `<button type="button" class="${cls} holdbtn" disabled>On hold</button>`;
+  return `<button type="button" class="${cls} holdbtn" data-hold="${esc(aid + "." + pc.id)}">Ask to hold</button>`;
+}
+function holdStatusText(h) {
+  if (!h) return "";
+  return { asked: "You asked the artist to hold this", held: h.until > Date.now() ? `Held for you until ${holdWhen(h.until)}` : "Your hold has ended", declined: "The artist couldn't hold this", released: "The artist released the hold", lapsed: "Your hold has ended", sold: "Marked sold" }[h.status] || "";
+}
+function holdFlow(V, a, pc) {
+  const first = String(a.name || "the artist").split(/\s+/)[0];
+  const me = V.S.me || {};
+  const w = openSheet(`<form class="followform" id="hold-form"><div class="sheet-hero"><h3>Ask ${esc(first)} to hold it</h3><p class="hint"><b>${esc(pc.title || "Untitled")}</b>${pc.price ? ` · ${esc(pc.price)}` : ""}<br>${esc(first)} gets it on their phone and can hold it for a day or two. Nothing is charged.</p></div>
+    <div class="field"><label class="label" for="hd-name">Your name</label><input class="input" id="hd-name" autocomplete="name" maxlength="60" required value="${esc(me.name || "")}"></div>
+    <div class="row2"><div class="field"><label class="label" for="hd-phone">Phone</label><input class="input" id="hd-phone" type="tel" autocomplete="tel" maxlength="30" value="${esc(me.phone || "")}"></div>
+    <div class="field"><label class="label" for="hd-email">Or email</label><input class="input" id="hd-email" type="email" autocomplete="email" maxlength="120" value="${esc(me.email || "")}"></div></div>
+    <div class="field"><label class="label" for="hd-note">Note (optional)</label><input class="input" id="hd-note" maxlength="160" placeholder="I'll be back at 3pm with my partner"></div>
+    <p class="small">Only ${esc(first)} sees your details. You'll hear back here${pushSupported() ? " and by notification if they're on" : ""}.</p>
+    <button class="btn" id="hd-go">Send hold request</button><button type="button" class="btn plain" data-sheet-close>Not now</button></form>`, { label: "Ask to hold " + (pc.title || "") });
+  const form = w.querySelector("#hold-form");
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const val = (id) => form.querySelector(id).value.trim();
+    if (!val("#hd-phone") && !val("#hd-email")) return toast(`Add a phone or email so ${first} can reach you`);
+    const btn = form.querySelector("#hd-go"); btn.disabled = true;
+    const r = await V.hold({ artist: a.id, piece: pc.id, name: val("#hd-name"), phone: val("#hd-phone"), email: val("#hd-email"), note: val("#hd-note") });
+    btn.disabled = false;
+    if (!r.ok) return toast(r.data.error || "Couldn't send that. Check your signal.");
+    closeSheet(); toast(`Sent. ${first} will answer on their phone.`);
+  });
 }
 async function followFlow(V, a, mailOn) {
   const first = String(a.name || "the artist").split(/\s+/)[0];
@@ -2887,6 +2973,7 @@ async function Visitor(code) {
     me: memberSess() ? memberSess().id : (V.S.me || {}).id, mod: false, canLike: !memberSess(),
     liked: (aid, pid) => V.isFav(`p:${aid}:${pid}`), own: (id) => !!memberSess() && memberSess().id === id,
     dm: (a, pc) => `href="${esc(artistLink(a, pc.id))}"`, dmLabel: "",
+    hold: memberSess() ? null : (a, pc) => holdBtn(V, a.id, pc, "btn small ghost dmbtn"),
   });
   let FEED = feedCache[code] || store.get("asc.feed." + code, null), feedAt = 0;
   function ensureFeed(force) { if (!force && FEED && Date.now() - feedAt < 30000) return; feedAt = Date.now(); loadFeed(code).then((d) => { if (d) { FEED = d; lastHtml = ""; render(); } }); }
@@ -3003,9 +3090,9 @@ async function Visitor(code) {
     }
     const pcs = g && g.pieces.length ? `<p class="label">Pieces</p><div class="pgrid">${g.pieces.map((pc) => {
       const pk = `p:${a.id}:${pc.id}`, title = pc.title || "Untitled";
-      return `<div class="pcard ${pc.sold ? "sold" : ""}"><div class="pimgwrap"><button type="button" class="pimg" data-photo="${esc(imgUrl(code, pc.img))}" aria-label="Open photo of ${esc(title)}"><img src="${esc(imgUrl(code, pc.thumb || pc.img))}" alt="${esc(title)}" loading="lazy">${pc.sold ? `<span class="soldtag">Sold</span>` : ""}</button>${heartBtn(pk, `data-fav-piece="${esc(pc.id)}" data-artist="${esc(a.id)}"`, "Save " + title)}</div>
+      return `<div class="pcard ${pc.sold ? "sold" : ""}"><div class="pimgwrap"><button type="button" class="pimg" data-photo="${esc(imgUrl(code, pc.img))}" aria-label="Open photo of ${esc(title)}"><img src="${esc(imgUrl(code, pc.thumb || pc.img))}" alt="${esc(title)}" loading="lazy">${pc.sold ? `<span class="soldtag">Sold</span>` : holdTag(pc)}</button>${heartBtn(pk, `data-fav-piece="${esc(pc.id)}" data-artist="${esc(a.id)}"`, "Save " + title)}</div>
         <span class="pt">${esc(title)}</span>${pc.price || pc.note ? `<span class="pp">${esc([pc.price, pc.note].filter(Boolean).join(" · "))}</span>` : ""}
-        <a class="btn small ghost" href="${esc(artistLink(a, pc.id))}">Ask about this</a></div>`;
+        <a class="btn small ghost" href="${esc(artistLink(a, pc.id))}">Ask about this</a>${memberSess() ? "" : holdBtn(V, a.id, pc, "btn small plain")}</div>`;
     }).join("")}</div>` : `<p class="hint">${esc(first(a.name))} hasn't added piece photos yet. You can take your own.</p>`;
     return `<section class="screen">${bar(esc(a.name), esc(["Booth " + (a.booth || n), a.medium].filter(Boolean).join(" · ")), "home")}
       <div class="scroll"><div class="pad">
@@ -3031,7 +3118,7 @@ async function Visitor(code) {
         if (f.type === "piece") {
           const pc = f.piece || {};
           return `<div class="favitem ${pc.sold ? "sold" : ""}"><button type="button" class="pimg" ${pc.img ? `data-photo="${esc(imgUrl(code, pc.img))}"` : ""} aria-label="Open photo">${thumbSrc(f) ? `<img src="${esc(thumbSrc(f))}" alt="" loading="lazy">` : ""}${pc.sold ? `<span class="soldtag">Sold</span>` : ""}</button>
-            <span class="pt">${esc(pc.gone ? "No longer listed" : pc.title || "Untitled")}</span>${pc.price ? `<span class="pp">${esc(pc.price)}</span>` : ""}
+            <span class="pt">${esc(pc.gone ? "No longer listed" : pc.title || "Untitled")}</span>${pc.price ? `<span class="pp">${esc(pc.price)}</span>` : ""}${a && V.holdOf(a.id, pc.id) ? `<span class="pp holdnote">${esc(holdStatusText(V.holdOf(a.id, pc.id)))}</span>` : ""}
             <span class="favacts">${a && !pc.gone ? `<a class="linkbtn plain" href="${esc(artistLink(a, pc.id))}">Ask</a>` : ""}<button type="button" class="linkbtn" data-unfav="${esc(f.k)}">Remove</button></span></div>`;
         }
         return `<div class="favitem"><button type="button" class="pimg" data-photo="${esc(f.local || imgUrl(code, f.img))}" aria-label="Open your photo"><img src="${esc(thumbSrc(f))}" alt="" loading="lazy"></button><span class="pt">Your photo</span><span class="favacts"><button type="button" class="linkbtn" data-unfav="${esc(f.k)}">Remove</button></span></div>`;
@@ -3093,9 +3180,16 @@ async function Visitor(code) {
   addEventListener("online", () => { loadInfo().then(render); });
 
   app.addEventListener("click", async (e) => {
-    const t = e.target.closest("[data-vgo],[data-fav-booth],[data-fav-piece],[data-unfav],[data-unsnap],[data-snap],[data-vcopy],[data-vtab],[data-like],[data-open-post],[data-c-del],[data-vnews],[data-vinstall],[data-vintro],[data-follow],[data-unfollow]");
+    const t = e.target.closest("[data-vgo],[data-fav-booth],[data-fav-piece],[data-unfav],[data-unsnap],[data-snap],[data-vcopy],[data-vtab],[data-like],[data-open-post],[data-c-del],[data-vnews],[data-vinstall],[data-vintro],[data-follow],[data-unfollow],[data-hold]");
     if (!t) return;
     if (t.dataset.follow) { const d = I.booth[normBooth(view().slice(2))] || {}; if (d.artist) followFlow(V, d.artist, I.show.mail); return; }
+    if (t.dataset.hold) {
+      const [aid, pid] = t.dataset.hold.split(".");
+      const d = I.booth[normBooth(view().slice(2))] || {};
+      if (d.artist && d.artist.id === aid && d.gallery) { const pc = d.gallery.pieces.find((x) => x.id === pid); if (pc) return holdFlow(V, d.artist, pc); }
+      const { a, pc } = postOf(t.dataset.hold); if (a && pc) holdFlow(V, a, pc);
+      return;
+    }
     if (t.dataset.unfollow) { const a = ((V.S.me || {}).follows || []).find((x) => x.id === t.dataset.unfollow); if (a) followFlow(V, a, I.show.mail); return; }
     if (t.dataset.vintro !== undefined) { store.set("asc.vintro", Date.now()); const c = t.closest(".intro"); if (c) c.remove(); return; }
     if (t.dataset.vtab) { const to = t.dataset.vtab === "home" ? "" : t.dataset.vtab; if (view() === to || (to === "" && view() === "home")) { const sc = $(".scroll", app); if (sc) sc.scrollTo({ top: 0, behavior: "smooth" }); return; } history.replaceState(null, "", location.pathname + location.search + (to ? "#" + to : "")); return render(); }
@@ -3174,6 +3268,8 @@ async function Visitor(code) {
   render();
   ensureFeed();
   if (V.S.token) V.sync(); else V.ensure("show");
+  // Coming back to the app: fresh favorites and holds, and the booth on screen (a piece may be on hold or sold now).
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "visible") return; if (V.S.token) V.sync(); if (view().startsWith("b=")) loadBooth(normBooth(view().slice(2))); });
   V.flush();
 }
 

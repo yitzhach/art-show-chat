@@ -68,7 +68,14 @@ async function scenario(vars, label, check) {
     await j(`/api/show/${show}/visitor/follow`, { method: "POST", t: fv.token, body: { artist: a.data.me.id } });
     await wait(600);
     const followMail = sent.slice(beforeFollow);
-    await check({ info: info.data, afterStart, afterReply, all: sent.slice(), recap1, recap2, recapMail, follow1, followMail });
+    // Ask to hold: the artist (no app alerts) gets an email; the visitor gets the answer by email.
+    const beforeHold = sent.length;
+    const hv = (await j(`/api/show/${show}/visitor/start`, { method: "POST", body: {} })).data;
+    const hr = await j(`/api/show/${show}/visitor/hold`, { method: "POST", t: hv.token, body: { artist: a.data.me.id, piece: "pvase00001", name: "Kim", email: "kim@example.com", note: "Back at 3" } });
+    await j(`/api/show/${show}/hold/decide`, { method: "POST", t: a.data.token, body: { id: hr.data.hold.id, do: "hold", hours: 24 } });
+    await wait(600);
+    const holdMail = sent.slice(beforeHold);
+    await check({ info: info.data, afterStart, afterReply, all: sent.slice(), recap1, recap2, recapMail, follow1, followMail, holdMail });
   } finally {
     try { process.kill(-w.pid); } catch { w.kill(); }
     await wait(800);
@@ -88,12 +95,13 @@ await scenario({ OWNER_EMAIL: "owner@example.com" }, "owner only", async ({ info
   ok(!!mv && /Yes it is!/.test(mv.text), "text-me email carries the whole conversation");
   ok(all.every((m) => m.auth === "Bearer re_test"), "uses the API key");
 });
-await scenario({ OWNER_EMAIL: "owner@example.com" }, "recap off", async ({ recap1, recapMail, follow1, followMail }) => {
+await scenario({ OWNER_EMAIL: "owner@example.com" }, "recap off", async ({ recap1, recapMail, follow1, followMail, holdMail }) => {
   ok(recap1.status === 409 && recapMail.length === 0, "with only the owner email set up, recap emails stay off and nothing is sent");
   ok(follow1.status === 200 && followMail.length === 0, "following works with email off, and no welcome email is sent");
+  ok(holdMail.length === 0, "hold requests send no email without a verified sender");
 });
 
-await scenario({ MAIL_FROM: "Show Chat <chat@example.com>" }, "full", async ({ info, afterStart, afterReply, recap1, recap2, recapMail, follow1, followMail }) => {
+await scenario({ MAIL_FROM: "Show Chat <chat@example.com>" }, "full", async ({ info, afterStart, afterReply, recap1, recap2, recapMail, follow1, followMail, holdMail }) => {
   ok(info.show.mail === true, "with a verified sender, the app knows email is on");
   const confirm = afterStart.find((m) => m.to[0] === "pat@example.com");
   ok(!!confirm && /\/b\/.+\?k=/.test(confirm.text), "buyer gets a confirmation with their private link");
@@ -110,6 +118,10 @@ await scenario({ MAIL_FROM: "Show Chat <chat@example.com>" }, "full", async ({ i
   ok(follow1.status === 200 && w.length === 1, "following an artist sends one welcome email, even after unfollowing and following again");
   ok(!!w[0] && /You're following Maya Lin/.test(w[0].subject) && /\/v\/.+\?k=.+&confirm=1/.test(w[0].text), "the welcome email has a confirm link that opens the visitor's favorites");
   ok(!!w[0] && /stop following any time/i.test(w[0].text) && /wasn't you/.test(w[0].text), "the welcome email says how to stop and what to do if it wasn't them");
+  const ha = holdMail.find((m) => m.to[0] === "maya@example.com");
+  ok(!!ha && /Hold request: Tall blue vase/.test(ha.subject) && /Kim asked you to hold/.test(ha.text) && /Back at 3/.test(ha.text), "an artist without app alerts gets the hold request by email, with the note");
+  const hk = holdMail.find((m) => m.to[0] === "kim@example.com");
+  ok(!!hk && /Maya Lin is holding Tall blue vase for you/.test(hk.subject) && hk.reply_to === "maya@example.com" && /\/v\/.+\?k=.+#saved/.test(hk.text), "the visitor gets the answer by email, can reply to the artist, and has a link back");
 });
 
 mock.close();
