@@ -32,6 +32,14 @@ await j(`/show/${show}/visitor/follow`, { method: "POST", t: v1.token, body: { a
 const me = (await j(`/show/${show}/visitor/me`, { t: v1.token })).data;
 ok(me.visitor.follows.length === 2, "following twice keeps one follow, and the visitor's page lists who they follow");
 
+// The artist's collector circle link (Art-Talk-Back#70): https only, shown to visitors with the artist.
+r = await j(`/show/${show}/me`, { method: "POST", t: maya.token, body: { circleUrl: "javascript:alert(1)" } });
+ok(r.status === 400, "a collector circle link must be https");
+r = await j(`/show/${show}/me`, { method: "POST", t: maya.token, body: { circleUrl: "https://maya.example/circle" } });
+ok(r.status === 200 && r.data.me.circleUrl === "https://maya.example/circle", "Maya saves her collector circle link");
+r = await j(`/show/${show}/artist?id=${maya.me.id}`);
+ok(r.data.artist && r.data.artist.circleUrl === "https://maya.example/circle", "visitors see Maya's collector circle link");
+
 // What the artist sees
 let ins = (await j(`/show/${show}/insights`, { t: maya.token })).data;
 ok(ins.followers === 1, "Maya sees one follower");

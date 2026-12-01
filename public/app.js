@@ -1506,6 +1506,7 @@ function ChatApp(code, sess) {
           <div class="field"><label class="label" for="me-ig">Instagram</label><input class="input" id="me-ig" data-draft="me:ig" value="${esc(me.instagram ? "@" + me.instagram : "")}" maxlength="60" autocapitalize="none" placeholder="@yourname"></div></div>
           <div class="field"><label class="label" for="me-medium">What you make</label><input class="input" id="me-medium" data-draft="me:medium" value="${esc(me.medium || "")}" maxlength="80"></div>
           <div class="field"><label class="label" for="me-bio">About you</label><textarea class="textarea" id="me-bio" data-draft="me:bio" maxlength="300" placeholder="A line or two about your work">${esc(me.bio || "")}</textarea></div>
+          <div class="field"><label class="label" for="me-circle">Your collector circle sign-up (optional)</label><input class="input" id="me-circle" type="url" inputmode="url" maxlength="200" placeholder="https://yoursite.com/circle" value="${esc(me.circleUrl || "")}"><p class="small">Visitors who follow you see a link to join it.</p></div>
           <label class="check"><input type="checkbox" id="me-private" ${me.private ? "checked" : ""}> Keep my profile private</label>
           <p class="small" style="margin-top:-4px">Other artists then see only your name and photo when they tap it. The show director still sees your full profile, and your QR page for buyers stays the same.</p>
           ${me.role === "artist" ? `<p class="label" style="margin-top:4px">How buyers can reach you outside the app (optional)</p>
@@ -2284,7 +2285,7 @@ function ChatApp(code, sess) {
       return;
     }
     if (f.id === "me-form") {
-      const body = { name: $("#me-name").value, booth: $("#me-booth").value, medium: $("#me-medium").value, instagram: $("#me-ig").value, bio: $("#me-bio").value, private: $("#me-private").checked };
+      const body = { name: $("#me-name").value, booth: $("#me-booth").value, medium: $("#me-medium").value, instagram: $("#me-ig").value, bio: $("#me-bio").value, circleUrl: $("#me-circle") ? $("#me-circle").value : undefined, private: $("#me-private").checked };
       if ($("#me-phone")) { body.phone = $("#me-phone").value; body.email = $("#me-email").value; }
       return saveMe(body, "Saved");
     }
@@ -3011,6 +3012,7 @@ async function followFlow(V, a, show = {}) {
     <div class="field"><label class="label" for="fl-email">Email</label><input class="input" id="fl-email" type="email" autocomplete="email" maxlength="120" required placeholder="you@email.com"></div>
     <div class="field"><label class="label" for="fl-name">Your name (optional)</label><input class="input" id="fl-name" autocomplete="name" maxlength="60" value="${esc(me.name || "")}"></div>
     <p class="small">${esc(first)} will see your email. You can stop following any time.</p>
+    ${/^https:\/\//.test(a.circleUrl || "") ? `<p class="small"><a href="${esc(a.circleUrl)}" target="_blank" rel="noopener">Join ${esc(first)}'s collector circle</a> for show dates, early previews and private showings.</p>` : ""}
     ${me.letter ? "" : `<label class="check"><input type="checkbox" id="fl-letter"> ${esc(LETTER_WORDS(show.name))}</label>`}
     <button class="btn" id="fl-go">Follow ${esc(first)}</button><button type="button" class="btn plain" data-sheet-close>Not now</button></form>`, { label: "Follow " + a.name });
   const form = w.querySelector("#follow-form");

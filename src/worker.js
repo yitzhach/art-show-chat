@@ -49,6 +49,16 @@ async function sha256(text) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
+/** "" to clear, the link for an https URL, null for anything else. */
+function cleanCircleUrl(v) {
+  const s = String(v || "").trim().slice(0, 200);
+  if (!s) return "";
+  try {
+    const u = new URL(s);
+    return u.protocol === "https:" && !u.username && !u.password ? u.toString() : null;
+  } catch { return null; }
+}
+
 // Accepts "@name", "name" or an instagram.com link and keeps just the handle.
 function cleanInstagram(v) {
   let s = clean(v, 200);
@@ -194,6 +204,7 @@ export class ShowRoom extends DurableObject {
       "ALTER TABLE buyers ADD COLUMN moved TEXT DEFAULT ''",
       "ALTER TABLE members ADD COLUMN photo TEXT DEFAULT ''",
       "ALTER TABLE members ADD COLUMN bio TEXT DEFAULT ''",
+      "ALTER TABLE members ADD COLUMN circle_url TEXT DEFAULT ''",
       "ALTER TABLE members ADD COLUMN private INTEGER DEFAULT 0",
       "ALTER TABLE members ADD COLUMN private_stats INTEGER DEFAULT 0",
       "ALTER TABLE members ADD COLUMN share_stats INTEGER DEFAULT 0",
@@ -251,7 +262,7 @@ export class ShowRoom extends DurableObject {
     if (priv && viewer && viewer.id !== m.id && viewer.role !== "director") {
       return { id: m.id, name: m.name, photo: m.photo || "", role: m.role, private: true, booth: "", medium: "", instagram: "", phone: "", email: "", bio: "", active: 0 };
     }
-    return { id: m.id, name: m.name, booth: m.booth || "", medium: m.medium || "", instagram: m.instagram || "", phone: m.phone || "", email: m.email || "", photo: m.photo || "", bio: m.bio || "", private: priv, role: m.role, active: m.last_active || 0, privateStats: !!m.private_stats, shareStats: !!m.share_stats, shareSales: !!m.share_sales };
+    return { id: m.id, name: m.name, booth: m.booth || "", medium: m.medium || "", instagram: m.instagram || "", phone: m.phone || "", email: m.email || "", photo: m.photo || "", bio: m.bio || "", circleUrl: m.circle_url || "", private: priv, role: m.role, active: m.last_active || 0, privateStats: !!m.private_stats, shareStats: !!m.share_stats, shareSales: !!m.share_sales };
   }
   publicBuyer(b, withKey = false) {
     const out = { id: b.id, name: b.name || "", phone: b.phone || "", email: b.email || "", moved: b.moved || "", created: b.created, active: b.last_active || 0 };
@@ -1314,6 +1325,12 @@ export class ShowRoom extends DurableObject {
     const phone = body.phone !== undefined ? clean(body.phone, LIMITS.phone) : me.phone;
     const email = body.email !== undefined ? clean(body.email, LIMITS.email) : me.email;
     const bio = body.bio !== undefined ? clean(body.bio, LIMITS.bio) : me.bio || "";
+    // The artist's collector circle sign-up (Art-Talk-Back#70): an https link, shown in the Follow sheet.
+    let circleUrl = me.circle_url || "";
+    if (body.circleUrl !== undefined) {
+      circleUrl = cleanCircleUrl(body.circleUrl);
+      if (circleUrl === null) return err("Use a full https:// link for your collector circle.");
+    }
     const priv = body.private !== undefined ? (body.private ? 1 : 0) : me.private || 0;
     let photo = me.photo || "";
     if (body.photo !== undefined) {
@@ -1323,8 +1340,8 @@ export class ShowRoom extends DurableObject {
       else return err("That photo couldn't be used.");
     }
     const flag = (k, cur) => (body[k] !== undefined ? (body[k] ? 1 : 0) : cur || 0);
-    this.sql.exec("UPDATE members SET name = ?, booth = ?, medium = ?, instagram = ?, phone = ?, email = ?, bio = ?, photo = ?, private = ?, private_stats = ?, share_stats = ?, share_sales = ? WHERE id = ?",
-      name, booth, medium, instagram, phone, email, bio, photo, priv, flag("privateStats", me.private_stats), flag("shareStats", me.share_stats), flag("shareSales", me.share_sales), me.id);
+    this.sql.exec("UPDATE members SET name = ?, booth = ?, medium = ?, instagram = ?, phone = ?, email = ?, bio = ?, circle_url = ?, photo = ?, private = ?, private_stats = ?, share_stats = ?, share_sales = ? WHERE id = ?",
+      name, booth, medium, instagram, phone, email, bio, circleUrl, photo, priv, flag("privateStats", me.private_stats), flag("shareStats", me.share_stats), flag("shareSales", me.share_sales), me.id);
     // Everyone's member list refreshes, so a new name, photo or privacy setting shows right away.
     for (const ws of this.ctx.getWebSockets()) { const a = ws.deserializeAttachment() || {}; if (a.p && a.p.startsWith("m") && a.p !== me.id) try { ws.send(JSON.stringify({ t: "sync" })); } catch {} }
     return json({ me: this.publicMember(this.member(me.id)) });
