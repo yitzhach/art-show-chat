@@ -60,7 +60,15 @@ async function scenario(vars, label, check) {
     const recap1 = await j(`/api/show/${show}/recap/send`, { method: "POST", t: c.data.token });
     const recap2 = await j(`/api/show/${show}/recap/send`, { method: "POST", t: c.data.token });
     const recapMail = sent.slice(before);
-    await check({ info: info.data, afterStart, afterReply, all: sent.slice(), recap1, recap2, recapMail });
+    // Follow: a visitor follows Maya with just an email, then taps Follow again. One welcome email at most.
+    const fv = (await j(`/api/show/${show}/visitor/start`, { method: "POST", body: {} })).data;
+    const beforeFollow = sent.length;
+    const follow1 = await j(`/api/show/${show}/visitor/follow`, { method: "POST", t: fv.token, body: { artist: a.data.me.id, email: "fan@example.com", name: "Fan" } });
+    await j(`/api/show/${show}/visitor/follow`, { method: "POST", t: fv.token, body: { artist: a.data.me.id, on: false } });
+    await j(`/api/show/${show}/visitor/follow`, { method: "POST", t: fv.token, body: { artist: a.data.me.id } });
+    await wait(600);
+    const followMail = sent.slice(beforeFollow);
+    await check({ info: info.data, afterStart, afterReply, all: sent.slice(), recap1, recap2, recapMail, follow1, followMail });
   } finally {
     try { process.kill(-w.pid); } catch { w.kill(); }
     await wait(800);
@@ -80,11 +88,12 @@ await scenario({ OWNER_EMAIL: "owner@example.com" }, "owner only", async ({ info
   ok(!!mv && /Yes it is!/.test(mv.text), "text-me email carries the whole conversation");
   ok(all.every((m) => m.auth === "Bearer re_test"), "uses the API key");
 });
-await scenario({ OWNER_EMAIL: "owner@example.com" }, "recap off", async ({ recap1, recapMail }) => {
+await scenario({ OWNER_EMAIL: "owner@example.com" }, "recap off", async ({ recap1, recapMail, follow1, followMail }) => {
   ok(recap1.status === 409 && recapMail.length === 0, "with only the owner email set up, recap emails stay off and nothing is sent");
+  ok(follow1.status === 200 && followMail.length === 0, "following works with email off, and no welcome email is sent");
 });
 
-await scenario({ MAIL_FROM: "Show Chat <chat@example.com>" }, "full", async ({ info, afterStart, afterReply, recap1, recap2, recapMail }) => {
+await scenario({ MAIL_FROM: "Show Chat <chat@example.com>" }, "full", async ({ info, afterStart, afterReply, recap1, recap2, recapMail, follow1, followMail }) => {
   ok(info.show.mail === true, "with a verified sender, the app knows email is on");
   const confirm = afterStart.find((m) => m.to[0] === "pat@example.com");
   ok(!!confirm && /\/b\/.+\?k=/.test(confirm.text), "buyer gets a confirmation with their private link");
@@ -97,6 +106,10 @@ await scenario({ MAIL_FROM: "Show Chat <chat@example.com>" }, "full", async ({ i
   const r = recapMail.find((m) => m.to[0] === "visitor@example.com");
   ok(recap1.status === 200 && recap1.data.sent === 1 && !!r && /Tall blue vase · \$1,800/.test(r.text) && /\/v\/.+\?k=.+#saved/.test(r.text), "with email set up, the director's send emails the visitor's favorites with prices and a link back");
   ok(recap2.data.sent === 0 && recapMail.filter((m) => m.to[0] === "visitor@example.com").length === 1, "each visitor gets the recap only once");
+  const w = followMail.filter((m) => m.to[0] === "fan@example.com");
+  ok(follow1.status === 200 && w.length === 1, "following an artist sends one welcome email, even after unfollowing and following again");
+  ok(!!w[0] && /You're following Maya Lin/.test(w[0].subject) && /\/v\/.+\?k=.+&confirm=1/.test(w[0].text), "the welcome email has a confirm link that opens the visitor's favorites");
+  ok(!!w[0] && /stop following any time/i.test(w[0].text) && /wasn't you/.test(w[0].text), "the welcome email says how to stop and what to do if it wasn't them");
 });
 
 mock.close();
