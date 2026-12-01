@@ -1172,7 +1172,7 @@ function ChatApp(code, sess) {
   const navStack = [];
   let navAnim = "";
   const go = (v) => { const cur = view(); if (cur !== v) { navStack.push(cur); if (navStack.length > 30) navStack.shift(); navAnim = "push"; } location.hash = v; };
-  const parentOf = (v) => v === "held" ? "feed" : v === "insights" || v === "comments" || v === "holds" ? "buyers" : v.startsWith("post:") ? "feed" : v.startsWith("buy:") ? "buyers" : v.startsWith("dm:") ? "dms" : v.startsWith("ginfo:") ? "g:" + v.slice(6) : v.startsWith("g:") || v === "newgroup" ? "groups" : "group";
+  const parentOf = (v) => v === "held" ? "feed" : v === "insights" || v === "comments" || v === "holds" || v === "news" ? "buyers" : v.startsWith("post:") ? "feed" : v.startsWith("buy:") ? "buyers" : v.startsWith("dm:") ? "dms" : v.startsWith("ginfo:") ? "g:" + v.slice(6) : v.startsWith("g:") || v === "newgroup" ? "groups" : "group";
   function goBack(swiped) {
     navAnim = swiped === true ? "fade" : "pop";
     const v = view();
@@ -1412,6 +1412,7 @@ function ChatApp(code, sess) {
       </div></div></section>`;
   }
   function vBuyers() {
+    if (S.me.role === "artist" && S.news === undefined) { S.news = null; setTimeout(loadNews, 0); }
     if (S.me.role === "artist" && (!S.ins || Date.now() - (S.insAt || 0) > 60000)) setTimeout(loadIns, 0);
     const rows = S.buyers.map((b) => {
       const ch = "buy:" + b.id;
@@ -1420,7 +1421,7 @@ function ChatApp(code, sess) {
     const g = S.gallery, ng = g.booth.length + g.pieces.length;
     const galRow = `<button class="galrow" data-go="booth"><span class="grow"><b>Booth and pieces</b><span class="small">${ng ? esc(galSummary().replace("On your QR page now: ", "On your QR page: ")) : "Add photos so buyers can tap a piece to ask about it"}</span></span><span aria-hidden="true">›</span></button>`;
     return `<section class="screen root">${topBar("Buyers")}${banners()}
-      <div class="scroll">${galRow}${holdsRow()}${commentsRow()}${insightsRow()}${rows.length ? rows.map(({ b, last, n }) => `<button class="convo ${n ? "unread" : ""}" data-go="buy:${b.id}">${avatar({ id: b.id, name: b.name || "Visitor" })}<span class="who"><span class="top"><span class="nm">${esc(b.name || "Visitor")}</span>${b.phone ? `<span class="pill">Text</span>` : b.email ? `<span class="pill">Email</span>` : ""}${last ? `<span class="time">${fmtShort(last.ts)}</span>` : ""}</span><span class="pv">${last ? esc((last.from === S.me.id ? "You: " : "") + (last.body || (last.meta && last.meta.img ? "Photo" : ""))) : ""}</span></span>${n ? `<span class="badge">${n}</span>` : ""}</button>`).join("")
+      <div class="scroll">${galRow}${holdsRow()}${commentsRow()}${insightsRow()}${newsRow()}${rows.length ? rows.map(({ b, last, n }) => `<button class="convo ${n ? "unread" : ""}" data-go="buy:${b.id}">${avatar({ id: b.id, name: b.name || "Visitor" })}<span class="who"><span class="top"><span class="nm">${esc(b.name || "Visitor")}</span>${b.phone ? `<span class="pill">Text</span>` : b.email ? `<span class="pill">Email</span>` : ""}${last ? `<span class="time">${fmtShort(last.ts)}</span>` : ""}</span><span class="pv">${last ? esc((last.from === S.me.id ? "You: " : "") + (last.body || (last.meta && last.meta.img ? "Photo" : ""))) : ""}</span></span>${n ? `<span class="badge">${n}</span>` : ""}</button>`).join("")
         : `<div class="empty"><p>When a buyer scans your QR card and sends a message, it shows up here.</p><a class="btn small" href="/s/${esc(code)}/cards?only=me">${ICON.qr} Your QR card</a></div>`}</div>${tabsHtml("buyers")}</section>`;
   }
   function vBuyer(bid) {
@@ -1746,6 +1747,7 @@ function ChatApp(code, sess) {
           ${d.contacts.slice(0, 15).map((c) => `<div class="insrow"><span class="grow"><b>${esc(c.name || "Visitor")}</b><span class="small">${esc([c.email, c.phone].filter(Boolean).join(" · "))} · ${c.saves} saved</span></span></div>`).join("")}
           ${d.contacts.length ? `<div class="btnrow"><a class="btn small ghost" href="${esc(`${API_BASE}/api/show/${code}/data/contacts-csv?t=${encodeURIComponent(token)}`)}" download>Download all (CSV)</a></div>` : ""}</div>
         ${followupCard(d, t)}
+        ${letterCard()}
         ${d.shared.length ? `<div class="card"><h3>Artists sharing their results</h3>${d.shared.map((a) => `<div class="insrow"><span class="booth">${esc(a.booth)}</span><span class="grow"><b>${esc(a.name)}</b><span class="small">${a.savers} saved · ${a.visits} stopped by · ${a.buyerChats} buyer chats${a.pieces.length ? ` · top: ${esc(a.pieces[0].title)}` : ""}</span></span></div>`).join("")}</div>` : ""}
         <div class="card"><h3>Sales and commission</h3>
           ${d.show.commission ? `<p class="small">Commission is set to ${d.show.commission}%. Artists see that sales they record are shared with the show.</p>` : `<p class="small">Only sales artists choose to share show here. If the show takes a commission, set it under You › Show details.</p>`}
@@ -1770,6 +1772,47 @@ function ChatApp(code, sess) {
   }
   // Artists post pieces, and so can the director, who often exhibits too.
   const canPost = () => S.me.role === "artist" || isDirector();
+  // What's new, for the collector letter: a short note, where they show next, and up to 3 pieces.
+  function newsRow() {
+    if (S.me.role !== "artist") return "";
+    const n = S.news;
+    return `<button class="galrow" data-go="news"><span class="grow"><b>What's new, for collectors</b><span class="small">${n && n.text ? `Updated ${esc(fmtShort(n.updated))}. Goes in the show's collector letter.` : "A few lines for the people who liked your work. The show sends it a few times a year."}</span></span><span aria-hidden="true">›</span></button>`;
+  }
+  async function loadNews() {
+    const r = await api(`/show/${code}/news`, { token });
+    if (r.ok) { S.news = r.data.news; if (["news", "buyers"].includes(view())) { lastHtml = ""; render(); } }
+  }
+  function vNews() {
+    const n = S.news;
+    if (!n) { loadNews(); return `<section class="screen">${subBar("What's new", esc(S.show.name))}<div class="boot">Loading…</div></section>`; }
+    const pcs = S.gallery.pieces;
+    return `<section class="screen">${subBar("What's new", esc(S.show.name))}
+      <div class="scroll"><form class="pad" id="news-form">
+        <p class="hint">Collectors who liked your work at ${esc(S.show.name)} and signed up for the show's letter get this a few times a year. Write it like a note to a friend: what you're making, a story from the studio, where they can see you next.</p>
+        <div class="field"><label class="label" for="nw-text">Your note</label><textarea class="textarea" id="nw-text" maxlength="600" rows="5" placeholder="This winter I'm firing a new series of tall vases in a deeper cobalt…">${esc(n.text)}</textarea></div>
+        <div class="field"><label class="label" for="nw-next">Where you're showing next (optional)</label><input class="input" id="nw-next" maxlength="160" value="${esc(n.next)}" placeholder="Art Palm Beach, Jan 22–26, booth 410"></div>
+        ${pcs.length ? `<p class="label">Pieces to show (up to 3)</p><div class="newspick">${pcs.map((pc) => `<label class="newspc"><input type="checkbox" name="nw-pc" value="${esc(pc.id)}" ${n.pieces.includes(pc.id) ? "checked" : ""}><img src="${esc(imgUrl(code, pc.thumb || pc.img))}" alt=""><span>${esc(pc.title || "Untitled")}</span></label>`).join("")}</div>` : ""}
+        <button class="btn">Save</button>
+        <p class="small">Only people who said yes to the letter and liked your work get your note. No prices are sent unless you write them.</p>
+      </form></div></section>`;
+  }
+  // The director's collector letter: who it reaches, the note on top, preview, and send (at most every three months).
+  async function loadLetter() {
+    const r = await api(`/show/${code}/letter`, { token });
+    if (r.ok) { S.letter = r.data.letter; if (view() === "visitors") { lastHtml = ""; render(); } }
+  }
+  function letterCard() {
+    const L = S.letter;
+    if (!L) { setTimeout(loadLetter, 0); return ""; }
+    const day = (ts) => new Date(ts).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+    const canSend = L.mailOn && (!L.nextAllowed || Date.now() >= L.nextAllowed);
+    return `<form class="card" id="letter-form"><h3>Collector letter</h3>
+      <p class="small">A short email a few times a year to visitors who ticked "send me the collector letter" and confirmed their email. Each person gets news only from artists they followed or saved. It never goes out more than once every ${L.minDays} days.</p>
+      <div class="stats">${tile(L.subscribers, "signed up")}${tile(L.waiting, "waiting to confirm")}${tile(`${L.withNews}/${L.artists}`, "artists with news")}</div>
+      <div class="field"><label class="label" for="lt-note">Your note at the top (optional)</label><textarea class="textarea" id="lt-note" maxlength="1200" rows="3" placeholder="Hello from Miami! Here's what the artists you loved have been making.">${esc(L.note)}</textarea></div>
+      <p class="small"><b>${!L.mailOn ? "Email is off until a sender is set up for Show Chat." : L.sentAt ? `Last sent ${esc(day(L.sentAt))}. ${canSend ? "You can send the next one now." : `The next one can go out from ${esc(day(L.nextAllowed))}.`}` : "Not sent yet."}</b></p>
+      <div class="btnrow"><button class="btn small ghost">Save note</button><button type="button" class="btn small ghost" data-act="letter-preview">Preview</button>${L.mailOn ? `<button type="button" class="btn small" data-act="letter-send" ${canSend ? "" : "disabled"}>Send the letter</button>` : ""}</div></form>`;
+  }
   // Hold requests from visitors: the artist holds a piece for a day or two, or says no.
   function holdsRow() {
     if (S.me.role !== "artist" || !S.ins || !(S.ins.holds || []).length) return "";
@@ -1949,7 +1992,7 @@ function ChatApp(code, sess) {
   let lastHtml = "";
   function render(opts = {}) {
     const v = view();
-    if (opts.soft && ["refer", "me", "people", "booth", "insights", "visitors", "comments", "holds"].includes(v)) { updateBadges(); return; }
+    if (opts.soft && ["refer", "me", "people", "booth", "insights", "visitors", "comments", "holds", "news"].includes(v)) { updateBadges(); return; }
     const prevScroller = $("#scroller");
     const listScroll = !prevScroller && $(".scroll", app), listTop = listScroll ? listScroll.scrollTop : 0;
     const wasAtBottom = !prevScroller || nearBottom(prevScroller);
@@ -1977,6 +2020,7 @@ function ChatApp(code, sess) {
     else if (v === "booth") html = vBooth();
     else if (v === "insights") html = vInsights();
     else if (v === "holds") html = vHolds();
+    else if (v === "news") html = vNews();
     else if (v === "visitors" && isDirector()) html = vVisitors();
     else if (v === "feed") html = vFeed();
     else if (v === "comments") html = vComments();
@@ -2133,6 +2177,20 @@ function ChatApp(code, sess) {
       toast(act === "map-add" ? "Map added. Visitors see it now." : "Map removed");
       return loadData();
     }
+    if (act === "letter-preview") {
+      const r = await api(`/show/${code}/letter/preview`, { method: "POST", token, body: { note: $("#lt-note") ? $("#lt-note").value : undefined } });
+      if (!r.ok) return toast(r.data.error || "Couldn't make a preview.");
+      const w = openSheet(`<div class="sheet-hero"><h3>Preview</h3><p class="small">Subject: ${esc(r.data.subject)}</p></div><iframe class="letterframe" title="Letter preview" sandbox=""></iframe>`, { label: "Letter preview" });
+      const f = w.querySelector("iframe"); if (f) f.srcdoc = r.data.html;
+      return;
+    }
+    if (act === "letter-send") {
+      if (!confirm("Send the collector letter now? Each person who signed up gets news from the artists they liked. The next one can't go out for three months.")) return;
+      const r = await api(`/show/${code}/letter/send`, { method: "POST", token, body: { note: $("#lt-note") ? $("#lt-note").value : undefined }, timeout: 120000 });
+      if (!r.ok) return toast(r.data.error || "Couldn't send.");
+      S.letter = r.data.letter; lastHtml = ""; render();
+      return toast(`Sent to ${r.data.sent} ${r.data.sent === 1 ? "person" : "people"}${r.data.left ? `. ${r.data.left} left: press Send again` : ""}`);
+    }
     if (act === "followup-send") {
       if (!confirm("Send the after-show emails now? Each visitor who asked gets their favorites once, and each artist gets their list once.")) return;
       const r = await api(`/show/${code}/followup/send`, { method: "POST", token, timeout: 90000 });
@@ -2253,6 +2311,18 @@ function ChatApp(code, sess) {
       if (!r.ok) return toast(r.data.error || "Couldn't record the sale.");
       toast(r.data.sale.piece ? "Sale recorded and marked sold" : "Sale recorded");
       sync(); return loadIns();
+    }
+    if (f.id === "news-form") {
+      const pieces = [...f.querySelectorAll('input[name="nw-pc"]:checked')].map((x) => x.value);
+      if (pieces.length > 3) return toast("Pick up to 3 pieces");
+      const r = await api(`/show/${code}/news`, { method: "POST", token, body: { text: $("#nw-text").value, next: $("#nw-next").value, pieces } });
+      if (!r.ok) return toast(r.data.error || "Couldn't save. Check your signal.");
+      S.news = r.data.news; toast("Saved. It goes in the next collector letter."); location.hash = "buyers"; return;
+    }
+    if (f.id === "letter-form") {
+      const r = await api(`/show/${code}/letter`, { method: "POST", token, body: { note: $("#lt-note").value } });
+      if (!r.ok) return toast(r.data.error || "Couldn't save.");
+      S.letter = r.data.letter; return toast("Note saved");
     }
     if (f.id === "fu-form") {
       let tz = ""; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch {}
@@ -2723,7 +2793,7 @@ async function Buyer(code, artistId) {
       if (on) toast("Saved to your favorites");
       return;
     }
-    if (e.target.closest("[data-follow]")) return followFlow(V, A(), !!(B.show && B.show.mail));
+    if (e.target.closest("[data-follow]")) return followFlow(V, A(), B.show || {});
     const hb = e.target.closest("[data-hold]");
     if (hb) { const pc = pieceById(hb.dataset.hold.split(".")[1]); if (pc) holdFlow(V, A(), pc); return; }
     if (e.target.closest("[data-bfav-booth]")) {
@@ -2924,7 +2994,9 @@ function holdFlow(V, a, pc) {
     closeSheet(); toast(`Sent. ${first} will answer on their phone.`);
   });
 }
-async function followFlow(V, a, mailOn) {
+const LETTER_WORDS = (showName) => `Send me the ${showName || "show"} collector letter: a short note a few times a year with new work from artists I liked. No ads. Leave anytime.`;
+async function followFlow(V, a, show = {}) {
+  const mailOn = !!show.mail;
   const first = String(a.name || "the artist").split(/\s+/)[0];
   const fail = (r) => toast(r.data.error || "Couldn't do that. Check your signal.");
   if (V.follows(a.id)) {
@@ -2939,12 +3011,14 @@ async function followFlow(V, a, mailOn) {
     <div class="field"><label class="label" for="fl-email">Email</label><input class="input" id="fl-email" type="email" autocomplete="email" maxlength="120" required placeholder="you@email.com"></div>
     <div class="field"><label class="label" for="fl-name">Your name (optional)</label><input class="input" id="fl-name" autocomplete="name" maxlength="60" value="${esc(me.name || "")}"></div>
     <p class="small">${esc(first)} will see your email. You can stop following any time.</p>
+    ${me.letter ? "" : `<label class="check"><input type="checkbox" id="fl-letter"> ${esc(LETTER_WORDS(show.name))}</label>`}
     <button class="btn" id="fl-go">Follow ${esc(first)}</button><button type="button" class="btn plain" data-sheet-close>Not now</button></form>`, { label: "Follow " + a.name });
   const form = w.querySelector("#follow-form");
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const btn = form.querySelector("#fl-go"); btn.disabled = true;
-    const r = await V.follow(a.id, true, { email: form.querySelector("#fl-email").value.trim(), name: form.querySelector("#fl-name").value.trim() });
+    const lt = form.querySelector("#fl-letter");
+    const r = await V.follow(a.id, true, { email: form.querySelector("#fl-email").value.trim(), name: form.querySelector("#fl-name").value.trim(), letter: !!(lt && lt.checked) });
     btn.disabled = false;
     if (!r.ok) return fail(r);
     closeSheet(); done();
@@ -3184,6 +3258,8 @@ async function Visitor(code) {
         <label class="check"><input type="checkbox" id="vm-recap" ${fresh || me.recap ? "checked" : ""}> Email me my favorites after the fair</label>
         <label class="check"><input type="checkbox" id="vm-artists" ${me.shareArtists ? "checked" : ""}> Let the artists I saved get in touch with me</label>
         <label class="check"><input type="checkbox" id="vm-show" ${me.shareShow ? "checked" : ""}> Share my contact with ${esc(I.show.name)} for future show news</label>
+        <label class="check"><input type="checkbox" id="vm-letter" ${me.letter ? "checked" : ""}> ${esc(LETTER_WORDS(I.show.name))}</label>
+        ${me.letter && !me.confirmed && I.show.mail ? `<p class="small">The letter starts once you tap the confirm link we emailed you.</p>` : ""}
         <p class="small">Each one is up to you. Artists and the show only see your contact if you tick their box.</p>
         <button class="btn">Save</button>
         ${(me.follows || []).length ? `<div class="card"><p class="label">Artists you follow</p>${me.follows.map((a) => `<div class="insrow"><span class="grow"><b>${esc(a.name)}</b>${a.booth ? ` <span class="booth">${esc(a.booth)}</span>` : ""}</span><button type="button" class="linkbtn" data-unfollow="${esc(a.id)}">Stop following</button></div>`).join("")}<p class="small">They see your email and can send you news of new work.</p></div>` : ""}
@@ -3220,7 +3296,7 @@ async function Visitor(code) {
   app.addEventListener("click", async (e) => {
     const t = e.target.closest("[data-vgo],[data-fav-booth],[data-fav-piece],[data-unfav],[data-unsnap],[data-snap],[data-vcopy],[data-vtab],[data-like],[data-open-post],[data-c-del],[data-vnews],[data-vinstall],[data-vintro],[data-follow],[data-unfollow],[data-hold]");
     if (!t) return;
-    if (t.dataset.follow) { const d = I.booth[normBooth(view().slice(2))] || {}; if (d.artist) followFlow(V, d.artist, I.show.mail); return; }
+    if (t.dataset.follow) { const d = I.booth[normBooth(view().slice(2))] || {}; if (d.artist) followFlow(V, d.artist, I.show); return; }
     if (t.dataset.hold) {
       const [aid, pid] = t.dataset.hold.split(".");
       const d = I.booth[normBooth(view().slice(2))] || {};
@@ -3228,7 +3304,7 @@ async function Visitor(code) {
       const { a, pc } = postOf(t.dataset.hold); if (a && pc) holdFlow(V, a, pc);
       return;
     }
-    if (t.dataset.unfollow) { const a = ((V.S.me || {}).follows || []).find((x) => x.id === t.dataset.unfollow); if (a) followFlow(V, a, I.show.mail); return; }
+    if (t.dataset.unfollow) { const a = ((V.S.me || {}).follows || []).find((x) => x.id === t.dataset.unfollow); if (a) followFlow(V, a, I.show); return; }
     if (t.dataset.vintro !== undefined) { store.set("asc.vintro", Date.now()); const c = t.closest(".intro"); if (c) c.remove(); return; }
     if (t.dataset.vtab) { const to = t.dataset.vtab === "home" ? "" : t.dataset.vtab; if (view() === to || (to === "" && view() === "home")) { const sc = $(".scroll", app); if (sc) sc.scrollTo({ top: 0, behavior: "smooth" }); return; } history.replaceState(null, "", location.pathname + location.search + (to ? "#" + to : "")); return render(); }
     if (t.dataset.like) return toggleLike(t.dataset.like);
@@ -3297,7 +3373,7 @@ async function Visitor(code) {
     }
     if (e.target.id === "v-me") {
       const email = $("#vm-email").value.trim();
-      const r = await V.update({ email, phone: $("#vm-phone").value, name: $("#vm-name").value, recap: $("#vm-recap").checked, shareArtists: $("#vm-artists").checked, shareShow: $("#vm-show").checked });
+      const r = await V.update({ email, phone: $("#vm-phone").value, name: $("#vm-name").value, recap: $("#vm-recap").checked, shareArtists: $("#vm-artists").checked, shareShow: $("#vm-show").checked, letter: $("#vm-letter").checked });
       if (!r.ok) return toast(r.data.error || "Couldn't save. Check your signal.");
       toast(email && $("#vm-recap").checked ? "Saved. Your favorites come to your email after the fair." : "Saved");
       go("saved");

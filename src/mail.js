@@ -51,13 +51,14 @@ export function renderMail({ intro, blocks = [], cta, ctaUrl, footer = [] }) {
   return { text, html };
 }
 
-export async function sendMail(env, { to, subject, text, html, replyTo, tag, owner }) {
+export async function sendMail(env, { to, subject, text, html, replyTo, tag, owner, headers }) {
   if (owner) to = String(env.OWNER_EMAIL || "").trim();
   if (!(owner ? ownerMailReady(env) : mailReady(env)) || !okEmail(to)) return { ok: false, skipped: true };
   const from = mailReady(env) ? env.MAIL_FROM : "Show Chat <onboarding@resend.dev>";
   const body = { from, to: [to], subject: subject.slice(0, 180), text, html };
   if (okEmail(replyTo)) body.reply_to = replyTo;
   if (tag) body.tags = [{ name: "kind", value: tag }];
+  if (headers) body.headers = headers;
   try {
     const res = await fetch(env.RESEND_API_URL || "https://api.resend.com/emails", {
       method: "POST",

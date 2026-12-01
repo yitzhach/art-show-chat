@@ -2,7 +2,7 @@
 // Each show lives in its own SQLite-backed Durable Object, so there is no database to set up.
 import { DurableObject } from "cloudflare:workers";
 import { generateVapidKeys, sendPush } from "./webpush.js";
-import { mailReady, ownerMailReady, renderMail, sendMail } from "./mail.js";
+import { escHtml, mailReady, ownerMailReady, renderMail, sendMail } from "./mail.js";
 import { HELD, screenGuestComment, turnstileOn, verifyTurnstile } from "./guard.js";
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -203,6 +203,11 @@ export class ShowRoom extends DurableObject {
       // A visitor who opened the link in their welcome email (confirmed), and when that email went out.
       "ALTER TABLE visitors ADD COLUMN confirmed INTEGER DEFAULT 0",
       "ALTER TABLE visitors ADD COLUMN welcome_sent INTEGER DEFAULT 0",
+      // The collector letter: a clear yes (when and where they said it), and when the last one went out.
+      "ALTER TABLE visitors ADD COLUMN letter INTEGER DEFAULT 0",
+      "ALTER TABLE visitors ADD COLUMN letter_at INTEGER DEFAULT 0",
+      "ALTER TABLE visitors ADD COLUMN letter_how TEXT DEFAULT ''",
+      "ALTER TABLE visitors ADD COLUMN letter_last INTEGER DEFAULT 0",
     ]) { try { this.sql.exec(sql); } catch {} }
     try {
       ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
@@ -355,7 +360,7 @@ export class ShowRoom extends DurableObject {
     return this.sql.exec("SELECT * FROM visitors WHERE id = ?", id).toArray()[0] || null;
   }
   publicVisitor(v) {
-    return { id: v.id, name: v.name || "", email: v.email || "", phone: v.phone || "", recap: !!v.recap, shareShow: !!v.share_show, shareArtists: !!v.share_artists, recapSent: v.recap_sent || 0, confirmed: !!v.confirmed, follows: this.followsOf(v.id) };
+    return { id: v.id, name: v.name || "", email: v.email || "", phone: v.phone || "", recap: !!v.recap, shareShow: !!v.share_show, shareArtists: !!v.share_artists, recapSent: v.recap_sent || 0, confirmed: !!v.confirmed, letter: !!v.letter, follows: this.followsOf(v.id) };
   }
   // The artists a visitor follows, with what the visitor app needs to show them.
   followsOf(visitorId) {
@@ -390,6 +395,8 @@ export class ShowRoom extends DurableObject {
       for (const ws of this.ctx.getWebSockets(a.id)) try { ws.send(JSON.stringify({ t: "insights" })); } catch {}
       this.liveNudge();
     }
+    // The welcome email below confirms the letter too, so no separate email here.
+    if (body.letter) this.setLetter(this.visitorRow(v.id), true, "follow", show, fresh);
     const row = this.visitorRow(v.id);
     if (fresh && mailReady(this.env) && !row.welcome_sent && !row.confirmed) {
       this.sql.exec("UPDATE visitors SET welcome_sent = ? WHERE id = ?", Date.now(), v.id);
@@ -406,6 +413,7 @@ export class ShowRoom extends DurableObject {
       ctaUrl: link,
       footer: [
         `${a.name} can see your email and may send you news of new work. You can stop following any time from the same link.`,
+        ...(v.letter ? [`You also asked for the ${show.name} collector letter: a short note a few times a year. Confirming turns it on.`] : []),
         "If this wasn't you, ignore this email and nothing more is sent.",
       ],
     });
@@ -602,6 +610,147 @@ export class ShowRoom extends DurableObject {
     const st = await this.runFollowup(show);
     return json({ followup: this.followupState(show), sent: st });
   }
+  // ---------- the collector letter: a few times a year, new work from artists each person liked. Clear opt-in only. ----------
+  // Turn the letter on or off for a visitor. On needs an email; it starts once the email is confirmed.
+  setLetter(v, on, how, show, quiet = false) {
+    if (!on) { this.sql.exec("UPDATE visitors SET letter = 0 WHERE id = ?", v.id); return null; }
+    if (!v.email) return err("Add your email to get the letter.");
+    if (!v.letter) this.sql.exec("UPDATE visitors SET letter = 1, letter_at = ?, letter_how = ? WHERE id = ?", Date.now(), how, v.id);
+    const row = this.visitorRow(v.id);
+    if (!quiet && !row.confirmed && mailReady(this.env) && !row.welcome_sent) {
+      this.sql.exec("UPDATE visitors SET welcome_sent = ? WHERE id = ?", Date.now(), v.id);
+      this.ctx.waitUntil(this.mailLetterConfirm(row, show));
+    }
+    return null;
+  }
+  async mailLetterConfirm(v, show) {
+    const m = renderMail({
+      intro: `Thanks for signing up for the ${show.name} collector letter: a short note a few times a year with new work from the artists you liked. Tap below to confirm it's you.`,
+      cta: "Confirm my sign-up", ctaUrl: `${this.origin}/v/${this.code}?k=${v.link_key}&confirm=1#me`,
+      footer: ["No ads, and never more than once every three months. Every letter has a one-click way to leave.", "If this wasn't you, ignore this email and nothing more is sent."],
+    });
+    return sendMail(this.env, { to: v.email, subject: `Confirm your ${show.name} collector letter`, ...m, tag: "letter-confirm" });
+  }
+  async letterKey() {
+    let k = this.kvGet("letterKey");
+    if (!k) { k = newToken() + newToken(); this.kvSet("letterKey", k); }
+    return k;
+  }
+  async unsubSig(id) {
+    return (await sha256((await this.letterKey()) + ":" + id)).slice(0, 24);
+  }
+  async unsubUrl(v) {
+    return `${this.origin}/api/show/${this.code}/letter/off?v=${v.id}&s=${await this.unsubSig(v.id)}`;
+  }
+  // One click to leave. GET shows a button (so link scanners can't unsubscribe people); POST, from that button or the mail app's one-click, does it.
+  async letterOff(url, method, show) {
+    const id = String(url.searchParams.get("v") || ""), sig = String(url.searchParams.get("s") || "");
+    const ok = /^v[a-z0-9]{6,20}$/.test(id) && sig === (await this.unsubSig(id)) && !!this.visitorRow(id);
+    const page = (title, body) => new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escHtml(title)}</title><body style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:440px;margin:60px auto;padding:0 20px;color:#17201f;line-height:1.5"><h2>${escHtml(title)}</h2>${body}</body>`, { status: ok ? 200 : 404, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    if (!ok) return page("That link isn't valid", "<p>Nothing was changed.</p>");
+    if (method === "POST") {
+      this.sql.exec("UPDATE visitors SET letter = 0 WHERE id = ?", id);
+      return page("You're off the list", `<p>You won't get the ${escHtml(show.name)} collector letter again. Your saved favorites are still there.</p>`);
+    }
+    return page(`Leave the ${show.name} collector letter?`, `<form method="post"><button style="font-size:17px;padding:12px 18px;border:0;border-radius:12px;background:#0d6b63;color:#fff">Yes, take me off the list</button></form>`);
+  }
+  // What an artist wants collectors to know: a short note, where they show next, and up to 3 of their pieces.
+  newsOf(memberId) {
+    const n = this.kvGet("news:" + memberId) || {};
+    return { text: n.text || "", next: n.next || "", pieces: Array.isArray(n.pieces) ? n.pieces : [], updated: n.updated || 0 };
+  }
+  saveNews(me, body) {
+    if (me.role !== "artist") return err("Only artists add news.", 403);
+    const g = this.gallery(me.id);
+    const pieces = (Array.isArray(body.pieces) ? body.pieces : []).filter((id) => g.pieces.some((x) => x.id === id)).slice(0, 3);
+    const n = { text: clean(body.text, 600), next: clean(body.next, 160), pieces, updated: Date.now() };
+    this.kvSet("news:" + me.id, n);
+    return json({ news: n });
+  }
+  letterRecipients() {
+    return this.sql.exec("SELECT * FROM visitors WHERE letter = 1 AND confirmed = 1 AND email != '' ORDER BY created").toArray();
+  }
+  letterState(show) {
+    const st = this.kvGet("letter") || {};
+    const withNews = this.sql.exec("SELECT * FROM members WHERE removed = 0 AND role = 'artist'").toArray().filter((m) => this.newsOf(m.id).text).length;
+    const minDays = Number(this.env.LETTER_MIN_DAYS || 90);
+    return {
+      note: st.note || "", sentAt: st.sentAt || 0, lastSent: st.lastSent || 0, nextAllowed: st.sentAt ? st.sentAt + minDays * 864e5 : 0, minDays,
+      subscribers: this.letterRecipients().length,
+      waiting: this.sql.exec("SELECT COUNT(*) AS n FROM visitors WHERE letter = 1 AND confirmed = 0 AND email != ''").one().n,
+      artists: this.sql.exec("SELECT COUNT(*) AS n FROM members WHERE removed = 0 AND role = 'artist'").one().n, withNews,
+      mailOn: mailReady(this.env),
+    };
+  }
+  letterSave(show, body) {
+    const st = this.kvGet("letter") || {};
+    if (body.note !== undefined) st.note = clean(body.note, 1200);
+    this.kvSet("letter", st);
+    return json({ letter: this.letterState(show) });
+  }
+  // The artists one person liked (followed first, then saved), who have news to share.
+  letterFor(v) {
+    const ids = [];
+    for (const r of this.sql.exec("SELECT artist FROM follows WHERE visitor = ? ORDER BY created", v.id).toArray()) if (!ids.includes(r.artist)) ids.push(r.artist);
+    for (const r of this.sql.exec("SELECT artist FROM favs WHERE visitor = ? AND artist != '' ORDER BY created", v.id).toArray()) if (!ids.includes(r.artist)) ids.push(r.artist);
+    return ids.map((id) => this.member(id)).filter((a) => a && a.role === "artist" && this.newsOf(a.id).text).slice(0, 6);
+  }
+  async letterMail(v, artists, show, note) {
+    const g = (a) => this.gallery(a.id);
+    const blocks = [];
+    for (const a of artists) {
+      const n = this.newsOf(a.id);
+      const pcs = n.pieces.map((id) => g(a).pieces.find((x) => x.id === id)).filter(Boolean);
+      blocks.push({ who: `${a.name}${a.medium ? ` · ${a.medium}` : ""}`, text: [n.text, n.next ? `Next: ${n.next}` : ""].filter(Boolean).join("\n\n"), img: pcs[0] ? `${this.origin}/api/show/${this.code}/img/${pcs[0].thumb || pcs[0].img}` : "" });
+    }
+    const unsub = await this.unsubUrl(v);
+    const names = artists.map((a) => a.name);
+    const m = renderMail({
+      intro: note || `A few times a year, a short note with new work from the artists you liked at ${show.name}.`,
+      blocks,
+      cta: artists.length === 1 ? `Write to ${artists[0].name.split(/\s+/)[0]}` : "See their work and write to them",
+      ctaUrl: artists.length === 1 ? `${this.origin}/b/${this.code}/${artists[0].id}` : `${this.origin}/v/${this.code}?k=${v.link_key}#saved`,
+      footer: [`You signed up for this at ${show.name} on ${new Date(v.letter_at || v.created).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}. No ads, never more than every three months.`, `Leave the list with one click: ${unsub}`],
+    });
+    return { subject: `New work from ${names.slice(0, 2).join(" and ")}${names.length > 2 ? " and more" : ""}`, ...m, unsub };
+  }
+  async letterPreview(show, body) {
+    const st = this.kvGet("letter") || {};
+    const note = body.note !== undefined ? clean(body.note, 1200) : st.note || "";
+    const sample = this.letterRecipients().find((v) => this.letterFor(v).length);
+    const artists = sample ? this.letterFor(sample) : this.sql.exec("SELECT * FROM members WHERE removed = 0 AND role = 'artist'").toArray().filter((a) => this.newsOf(a.id).text).slice(0, 3);
+    if (!artists.length) return err("No artist has added news yet. Ask artists to fill in What's new under Buyers.", 409);
+    const fake = sample || { id: "vpreview0", link_key: "preview", letter_at: Date.now(), created: Date.now() };
+    const m = await this.letterMail(fake, artists, show, note);
+    return json({ subject: m.subject, html: m.html, text: m.text });
+  }
+  async letterSend(show, body) {
+    if (!mailReady(this.env)) return err("The letter is off until email is set up for Show Chat.", 409);
+    const st = this.kvGet("letter") || {};
+    if (body.note !== undefined) st.note = clean(body.note, 1200);
+    const minDays = Number(this.env.LETTER_MIN_DAYS || 90);
+    const now = Date.now();
+    // A round goes out to everyone, in batches; a new round can only start three months after the last one.
+    const fresh = !st.round || st.done;
+    if (fresh && st.sentAt && now - st.sentAt < minDays * 864e5) return err(`The last letter went out ${new Date(st.sentAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}. The next one can go out from ${new Date(st.sentAt + minDays * 864e5).toLocaleDateString("en-US", { month: "short", day: "numeric" })}, so it stays something people look forward to.`, 409);
+    if (fresh && !this.letterRecipients().some((v) => this.letterFor(v).length)) return err("Nobody to send to yet: it goes to people who signed up and confirmed, about artists they liked who added news.", 409);
+    if (fresh) { st.round = now; st.done = false; st.sentAt = now; st.sent = 0; st.skipped = 0; }
+    let sent = 0, skipped = 0;
+    for (const v of this.letterRecipients()) {
+      if (v.letter_last >= st.round) continue;
+      const artists = this.letterFor(v);
+      this.sql.exec("UPDATE visitors SET letter_last = ? WHERE id = ?", now, v.id);
+      if (!artists.length) { skipped++; continue; }
+      const m = await this.letterMail(v, artists, show, st.note || "");
+      const r = await sendMail(this.env, { to: v.email, subject: m.subject, text: m.text, html: m.html, tag: "letter", headers: { "List-Unsubscribe": `<${m.unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } });
+      if (r.ok) sent++; else { skipped++; this.sql.exec("UPDATE visitors SET letter_last = 0 WHERE id = ?", v.id); }
+      if (sent >= 400) break;
+    }
+    const left = this.letterRecipients().filter((v) => v.letter_last < st.round).length;
+    st.sent = (st.sent || 0) + sent; st.skipped = (st.skipped || 0) + skipped; st.done = left === 0; st.lastSent = now;
+    this.kvSet("letter", st);
+    return json({ sent, skipped, left, letter: this.letterState(show) });
+  }
   visitorConfirm(v) {
     this.sql.exec("UPDATE visitors SET confirmed = 1, last_active = ? WHERE id = ?", Date.now(), v.id);
     return json({ visitor: this.publicVisitor(this.visitorRow(v.id)) });
@@ -634,6 +783,7 @@ export class ShowRoom extends DurableObject {
       name, phone, email, flag("recap", v.recap), flag("shareShow", v.share_show), flag("shareArtists", v.share_artists), Date.now(), v.id);
     // A changed address has to be confirmed again.
     if (email !== (v.email || "")) this.sql.exec("UPDATE visitors SET confirmed = 0, welcome_sent = 0 WHERE id = ?", v.id);
+    if (body.letter !== undefined) { const r = this.setLetter(this.visitorRow(v.id), !!body.letter, "settings", show); if (r) return r; }
     return json({ visitor: this.publicVisitor(this.visitorRow(v.id)) });
   }
   visitorFav(v, body) {
@@ -1000,6 +1150,7 @@ export class ShowRoom extends DurableObject {
       if (path.startsWith("/img/")) return this.image(path.slice(5));
       if (path === "/feed") return this.feed(show);
       if (path === "/comments") return this.commentsFor(url.searchParams.get("artist"), url.searchParams.get("piece"));
+      if (path === "/letter/off") return this.letterOff(url, method, show);
 
       const p = await this.principal(req, url);
       if (!p) return err("This sign-in isn't valid any more. Ask the show director for a new link.", 401);
@@ -1044,6 +1195,8 @@ export class ShowRoom extends DurableObject {
       if (path === "/insights") return this.insights(p.row, show);
       if (path === "/sale" && method === "POST") return this.recordSale(p.row, await readJson(req), show);
       if (path === "/hold/decide" && method === "POST") return this.holdDecide(p.row, await readJson(req), show);
+      if (path === "/news" && method === "GET") return json({ news: this.newsOf(p.row.id) });
+      if (path === "/news" && method === "POST") return this.saveNews(p.row, await readJson(req));
 
       if (p.row.role !== "director") return err("Only the show director can do that.", 403);
       if (path === "/show" && method === "POST") return this.updateShow(show, await readJson(req));
@@ -1055,6 +1208,10 @@ export class ShowRoom extends DurableObject {
       if (path === "/map" && method === "POST") return this.setMap(p.row, await readJson(req));
       if (path === "/recap/send" && method === "POST") return this.sendRecaps(show);
       if (path === "/followup/send" && method === "POST") return this.followupSend(show);
+      if (path === "/letter" && method === "GET") return json({ letter: this.letterState(show) });
+      if (path === "/letter" && method === "POST") return this.letterSave(show, await readJson(req));
+      if (path === "/letter/preview" && method === "POST") return this.letterPreview(show, await readJson(req));
+      if (path === "/letter/send" && method === "POST") return this.letterSend(show, await readJson(req));
       return err("Not found", 404);
     } catch (e) {
       console.error(e && e.stack ? e.stack : e);
