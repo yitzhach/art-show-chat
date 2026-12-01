@@ -1475,7 +1475,7 @@ function ChatApp(code, sess) {
         <div class="card"><h3>Sounds and look</h3>
           <label class="check"><input type="checkbox" id="me-sound" ${Sound.on ? "checked" : ""}> Play a sound when a message comes in</label>
           <p class="label" style="margin-top:6px">Light or dark</p>${themeHtml()}<p class="small">Auto follows your phone's setting.</p></div>
-        ${me.role === "artist" || !dir ? `<div class="card"><h3>Booth and pieces</h3><p class="hint">${esc(galSummary())}</p><div class="btnrow"><button class="btn small" data-go="booth">${S.gallery.booth.length || S.gallery.pieces.length ? "Edit booth photos" : "Add booth photos"}</button></div></div>` : ""}
+        ${me.role === "artist" || !dir || S.gallery.pieces.length ? `<div class="card"><h3>Booth and pieces</h3><p class="hint">${esc(galSummary())}</p><div class="btnrow"><button class="btn small" data-go="booth">${S.gallery.booth.length || S.gallery.pieces.length ? "Edit booth photos" : "Add booth photos"}</button></div></div>` : ""}
         ${me.role === "artist" || !dir ? `<div class="card"><h3>Your QR card</h3><p class="hint">Buyers scan it to message you. No app or account for them.</p><div class="btnrow"><a class="btn small" href="/s/${esc(code)}/cards?only=me">${ICON.qr} Show or print it</a><button class="btn small ghost" data-act="copy" data-text="${esc(buyerPage(me.id))}">Copy your buyer link</button></div></div>` : ""}
         ${dir ? `<div class="card tint"><h3>Invite artists</h3><p class="hint">Artists open the link, or type the code on the home page.</p>
           <div class="copyline"><code>${esc(code)}</code><button class="btn small" data-act="share-invite">Share invite</button></div>
@@ -1691,16 +1691,18 @@ function ChatApp(code, sess) {
     S.feedAt = Date.now();
     loadFeed(code).then((d) => { if (d) { S.feed = d; if (view() === "feed" || view().startsWith("post:")) { lastHtml = ""; render(); } } });
   }
+  // Artists post pieces, and so can the director, who often exhibits too.
+  const canPost = () => S.me.role === "artist" || isDirector();
   function commentsRow() {
-    if (S.me.role !== "artist") return "";
+    if (!canPost()) return "";
     const n = newComments(), total = S.comments.length;
     return `<button class="galrow" data-go="comments"><span class="grow"><b>Comments on your pieces</b><span class="small">${n ? `${n} new` : total ? `${total} comment${total === 1 ? "" : "s"}` : "When visitors comment on your work in the Gallery, it shows up here"}</span></span>${n ? `<span class="badge red">${n}</span>` : `<span aria-hidden="true">›</span>`}</button>`;
   }
   function vFeed() {
     ensureFeed();
-    const mine = S.me.role === "artist" && S.comments.length ? commentsRow() : "";
-    const g = S.gallery, none = S.me.role === "artist" && !g.pieces.length ? `<button class="galrow" data-act="new-piece"><span class="grow"><b>Post your first piece</b><span class="small">Visitors can like them, comment and message you</span></span><span aria-hidden="true">›</span></button>` : "";
-    return `<section class="screen root">${topBar("Gallery", S.me.role === "artist" ? `<button class="iconbtn" data-act="new-piece" aria-label="Post a new piece">${ICON.plus}</button>` : "")}${banners()}
+    const mine = canPost() && S.comments.length ? commentsRow() : "";
+    const g = S.gallery, none = canPost() && !g.pieces.length ? `<button class="galrow" data-act="new-piece"><span class="grow"><b>${isDirector() ? "Post your own pieces" : "Post your first piece"}</b><span class="small">${isDirector() ? "Exhibiting too? Your work shows here like every artist's" : "Visitors can like them, comment and message you"}</span></span><span aria-hidden="true">›</span></button>` : "";
+    return `<section class="screen root">${topBar("Gallery", canPost() ? `<button class="iconbtn" data-act="new-piece" aria-label="Post a new piece">${ICON.plus}</button>` : "")}${banners()}
       <div class="scroll" id="feedscroll">${mine}${none}${feedHtml(code, S.feed, feedCtx())}</div>${tabsHtml("feed")}</section>`;
   }
   function findPost(key) {

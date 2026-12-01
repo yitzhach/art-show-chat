@@ -857,7 +857,7 @@ export class ShowRoom extends DurableObject {
       lastSeq,
       truncated: since > 0 && rows.length >= 600,
       gallery: this.gallery(me.id),
-      comments: me.role === "artist" ? this.commentsOnMine(me.id) : [],
+      comments: me.role === "artist" || this.gallery(me.id).pieces.length ? this.commentsOnMine(me.id) : [],
       ann: { artists: artists.length, delivered },
     });
   }
@@ -1418,7 +1418,8 @@ export class ShowRoom extends DurableObject {
   feed(show) {
     const counts = new Map(this.sql.exec("SELECT artist, piece, COUNT(*) AS n FROM comments WHERE removed = 0 GROUP BY artist, piece").toArray().map((r) => [r.artist + "/" + r.piece, r.n]));
     const artists = {}, posts = [];
-    for (const m of this.sql.exec("SELECT * FROM members WHERE removed = 0 AND role = 'artist'").toArray()) {
+    // The director can show their own work too, so the feed takes pieces from every member who posted some.
+    for (const m of this.sql.exec("SELECT * FROM members WHERE removed = 0 AND role IN ('artist', 'director')").toArray()) {
       const g = this.gallery(m.id);
       if (!g.pieces.length) continue;
       const pm = this.publicMember(m);
