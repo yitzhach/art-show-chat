@@ -815,3 +815,21 @@ html.sheet-open .app { filter: none; }
 .newspc input { position: absolute; top: 6px; left: 6px; width: 20px; height: 20px; }
 .newspc span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .letterframe { width: 100%; height: 60vh; border: 1px solid var(--line); border-radius: 12px; background: #eef1ef; }
+/* Notes: the list, and one note */
+.noterow::after { left: 16px; }
+.noterow .top { justify-content: space-between; }
+.notemeta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; font-size: 13px; color: var(--muted); }
+.notepin { color: var(--accent); font-weight: 600; overflow-wrap: anywhere; }
+.noteshint { margin: 6px 16px 8px; }
+.pad > .galrow { border-radius: 12px; }
+.notetitle { font-weight: 600; }
+.notebody { min-height: 120px; resize: none; overflow: hidden; line-height: 1.4; }
+.noteitem { display: flex; align-items: center; gap: 8px; }
+.noteitem input[type="checkbox"] { width: 24px; height: 24px; flex: none; accent-color: var(--accent); }
+.noteitem .input { flex: 1; min-width: 0; }
+.noteitem.done .input { text-decoration: line-through; color: var(--muted); }
+.noteitem .iconbtn { color: var(--muted); font-size: 14px; }
+.notelink { display: flex; align-items: center; gap: 8px; }
+.notelink .grow { flex: 1; min-width: 0; }
+.note .btn.danger { color: var(--danger); }
+.owntools { flex-wrap: wrap; }
