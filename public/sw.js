@@ -1,6 +1,6 @@
 // Service worker: keeps the app opening with no signal, and shows push alerts.
-const CACHE = "showchat-v13";
-const SHELL = ["/", "/style.css?v=13", "/app.js?v=13", "/vendor/qrcode.js", "/icon-192.png", "/badge-96.png", "/apple-touch-icon.png"];
+const CACHE = "showchat-v14";
+const SHELL = ["/", "/style.css?v=14", "/app.js?v=14", "/vendor/qrcode.js", "/icon-192.png", "/badge-96.png", "/apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

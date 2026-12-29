@@ -39,10 +39,11 @@ Read this first, then `README.md`. The plan doc with every round and Isaac's ope
 | Tests run on every PR and every push to main (GitHub Actions) | #2 |
 | The director can post their own pieces to the Gallery (**+** in the Gallery, comments reach them) | #3 |
 | Quick emoji reactions on Gallery pieces: 👏 ❤️ 😍 🔥 🙌 ✨, one per person per piece. The feed shows counts and a picker, an open piece shows all six, double-tap claps in the show chat, and counts update live. `POST /piece/react`, `piece_rx` table, and `rx` on each feed post | #4 |
+| Notes (Dec 29): private notes with a checklist, photos and a link to a buyer or piece, one list across shows, written offline. `notes` and `note_photos` tables in each show, `/notes`, `/notes/delete` and `/notes/photo/<id>`, all limited to the member asking. On the phone: the `Notes` block in `public/app.js`, kept in `asc.notes.<code>.<member>`. Not built yet: a one-tap send to Studio or Show Tracker | #15 |
 
 Notes:
 - To run the tests locally, start `npx wrangler dev --local --var AI_SCREEN:off --port 8787 --ip 127.0.0.1` as CI does. Without `--local`, the remote AI binding needs a Cloudflare token. The suite has 400 checks.
-- Bump `?v=` in `public/index.html` and the cache name in `public/sw.js` on each front-end change, so phones get the new files. It is `v=13` now.
+- Bump `?v=` in `public/index.html` and the cache name in `public/sw.js` on each front-end change, so phones get the new files. It is `v=14` now.
 - The "Workers Builds" preview check fails on every branch and has done since PR #1, but production builds of `main` succeed. The `test` check is the one that matters.
 - Still to do from the native-app work: keyboard fit, edge swipe back and splash screens need a check on a real iPhone. Live reaction counts reach the show chat only, not the visitor app or the buyer page.
 

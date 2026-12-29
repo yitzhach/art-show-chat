@@ -399,7 +399,9 @@ function postTaps(root, { open, like }) {
 const sessions = () => store.get("asc.sessions", {});
 function saveSession(code, s) { const all = sessions(); all[code] = s; store.set("asc.sessions", all); }
 function dropSession(code) {
-  const all = sessions(); delete all[code]; store.set("asc.sessions", all);
+  const all = sessions();
+  Notes.forget(code, all[code] && all[code].id);
+  delete all[code]; store.set("asc.sessions", all);
   for (const k of ["cache", "outbox", "read"]) store.del(`asc.${k}.${code}`);
 }
 const buyerSessions = () => store.get("asc.buyers", {});
@@ -933,6 +935,196 @@ async function Join(code) {
   };
 }
 
+// ---------- notes ----------
+// Private notes, one list across every show this phone is signed in to. Each show keeps its own notes on the
+// server; the phone keeps a copy so they open, and can be written, with no signal. Typing saves by itself.
+const NOTE = { title: 120, body: 10000, item: 200, items: 100, photos: 6 };
+const Notes = (() => {
+  const mem = {}, picMem = {}, urls = {}, busy = {}, timers = {}, tries = {}, gen = {}, state = {};
+  let tell = () => {};
+  const who = (code) => { const s = sessions()[code]; return s && s.token && s.id ? s : null; };
+  // Kept per person, so notes waiting for signal are never sent as someone else who signs in on this phone.
+  const keyOf = (code, id) => `asc.notes.${code}.${id}`;
+  const read = (code, id = (who(code) || {}).id) => { const k = keyOf(code, id); return id ? mem[k] || store.get(k, []) : []; };
+  // If the phone's storage is full, keep going from memory; the note still goes to the server.
+  function put(bag, k, v, raw) { try { localStorage.setItem(k, raw ? v : JSON.stringify(v)); delete bag[k]; } catch { bag[k] = v; } }
+  function write(code, list) { const s = who(code); if (s) put(mem, keyOf(code, s.id), list); }
+  const picKey = (pid) => "asc.notepic." + pid;
+  const picGet = (pid) => { if (picMem[picKey(pid)]) return picMem[picKey(pid)]; try { return localStorage.getItem(picKey(pid)); } catch { return null; } };
+  const picDel = (pid) => { delete picMem[picKey(pid)]; store.del(picKey(pid)); };
+  const same = (a, b) => JSON.stringify([a.title, a.body, a.items, a.photos, a.pin && a.pin.id]) === JSON.stringify([b.title, b.body, b.items, b.photos, b.pin && b.pin.id]);
+  const blank = (n) => !(n.title || "").trim() && !(n.body || "").trim() && !n.items.some((x) => x.t.trim()) && !n.photos.length;
+  // Opened and left empty: never sent, and swept away.
+  const unused = (n) => blank(n) && !n.rev && !(n.sent || []).length;
+  const waiting = (n) => (n.del || n.dirty) && !unused(n);
+  const get = (code, id) => read(code).find((n) => n.id === id && !n.del) || null;
+  function patch(code, id, fn) {
+    const list = read(code), n = list.find((x) => x.id === id);
+    if (!n) return null;
+    fn(n); write(code, list);
+    return n;
+  }
+  function edit(code, id, fn, wait = 900) {
+    const n = patch(code, id, (x) => { fn(x); x.dirty = true; x.n = (x.n || 0) + 1; x.updated = Date.now(); delete x.err; });
+    if (n) soon(code, wait);
+    return n;
+  }
+  function soon(code, wait) { clearTimeout(timers[code]); timers[code] = setTimeout(() => push(code), wait); }
+  function create(code, pin = null) {
+    const now = Date.now(), n = { id: uid(), title: "", body: "", items: [], photos: [], pin, rev: 0, created: now, updated: now, dirty: true, n: 0 };
+    write(code, [...read(code).filter((x) => x.del || !unused(x)), n]);
+    return n.id;
+  }
+  function remove(code, id) {
+    const n = read(code).find((x) => x.id === id); if (!n) return;
+    n.photos.forEach(picDel);
+    if (!n.rev && !(n.sent || []).length) write(code, read(code).filter((x) => x.id !== id));
+    else { patch(code, id, (x) => Object.assign(x, { del: true, title: "", body: "", items: [], photos: [], pin: null, err: undefined })); soon(code, 0); }
+  }
+  function addPhoto(code, id, dataUrl) {
+    const pid = (uid() + uid()).replace(/[^A-Za-z0-9]/g, "").slice(0, 32);
+    put(picMem, picKey(pid), dataUrl, true); urls[pid] = dataUrl;
+    return edit(code, id, (x) => { x.photos = [...x.photos, pid].slice(0, NOTE.photos); }, 0);
+  }
+  async function sendPhoto(code, token, pid, dataUrl) {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 45000);
+    try {
+      const blob = await (await fetch(dataUrl)).blob();
+      const r = await fetch(`${API_BASE}/api/show/${code}/notes/photo/${pid}`, { method: "POST", headers: { "content-type": blob.type || "image/jpeg", authorization: "Bearer " + token }, body: blob, signal: ctl.signal });
+      return { ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) };
+    } catch { return { ok: false, status: 0, data: {} }; } finally { clearTimeout(timer); }
+  }
+  // Note photos only open for the person signed in, so they're fetched with the sign-in instead of by address.
+  async function photo(code, pid) {
+    if (urls[pid]) return urls[pid];
+    const kept = picGet(pid); if (kept) return (urls[pid] = kept);
+    const s = who(code); if (!s) return "";
+    try {
+      const r = await fetch(`${API_BASE}/api/show/${code}/notes/photo/${pid}`, { headers: { authorization: "Bearer " + s.token } });
+      return r.ok ? (urls[pid] = await blobToDataUrl(await r.blob())) : "";
+    } catch { return ""; }
+  }
+  const later = (r) => r.status === 0 || r.status >= 500 || r.status === 429;
+  // Give this phone's version its own id, next to the one already on the server.
+  function keepBoth(code, id, theirs) {
+    const list = read(code), mine = list.find((x) => x.id === id); if (!mine) return;
+    const to = uid();
+    if (theirs) list.push({ ...theirs, n: 0 });
+    Object.assign(mine, { id: to, rev: 0, sent: [], created: Date.now(), dirty: true });
+    if (theirs) mine.title = ((mine.title.trim() || "Note").slice(0, NOTE.title - 7) + " (copy)");
+    write(code, list);
+    tell({ code, id, to, redraw: true });
+    toast(theirs ? "This note also changed on another phone, so both are kept." : "That note was deleted on another phone. Your changes are kept as a new note.");
+  }
+  async function send(code, s, n) {
+    if (n.del) {
+      const r = await api(`/show/${code}/notes/delete`, { method: "POST", token: s.token, body: { id: n.id } });
+      if (r.status === 401) return "out";
+      if (later(r)) { state[code] = r.status ? "busy" : "off"; return "later"; }
+      gen[code] = (gen[code] || 0) + 1;
+      write(code, read(code).filter((x) => x.id !== n.id));
+      return "next";
+    }
+    for (const pid of n.photos) {
+      const data = picGet(pid); if (!data) continue;
+      const up = await sendPhoto(code, s.token, pid, data);
+      if (up.ok) continue;
+      if (up.status === 401) return "out";
+      if (later(up)) { state[code] = up.status ? "busy" : "off"; return "later"; }
+      patch(code, n.id, (x) => { x.photos = x.photos.filter((p) => p !== pid); }); picDel(pid);
+      tell({ code, id: n.id, redraw: true }); toast(up.data.error || "That photo couldn't be added.");
+      return "next";
+    }
+    const token = uid().slice(0, 40);
+    const cur = patch(code, n.id, (x) => { x.sent = [...(x.sent || []), token].slice(-20); });
+    if (!cur || cur.del) return "next";
+    const at = cur.n, { id, title, body, items, photos, pin, rev, created, updated } = cur;
+    if (photos.some((p) => picGet(p) && !n.photos.includes(p))) return "next"; // a photo was added meanwhile: send it first
+    const r = await api(`/show/${code}/notes`, { method: "POST", token: s.token, body: { id, title, body, items, photos, pin, rev: rev || 0, edit: token, created, updated } });
+    if (r.ok) {
+      gen[code] = (gen[code] || 0) + 1; state[code] = "on";
+      patch(code, id, (x) => { x.rev = r.data.note.rev; if (x.n === at) { x.dirty = false; x.pin = r.data.note.pin; } });
+      photos.forEach(picDel);
+      return "next";
+    }
+    if (r.status === 401) return "out";
+    if (later(r)) { state[code] = r.status ? "busy" : "off"; return "later"; }
+    if (r.status === 409 && r.data.gone) { keepBoth(code, id, null); return "next"; }
+    if (r.status === 409 && r.data.note) {
+      const t = r.data.note;
+      // Our own earlier save whose answer got lost, or the very same words: carry on from there.
+      if ((cur.sent || []).includes(t.edit) || same(t, cur)) patch(code, id, (x) => { x.rev = t.rev; });
+      else keepBoth(code, id, t);
+      return "next";
+    }
+    patch(code, id, (x) => { x.err = r.data.error || "That note couldn't be saved."; });
+    toast(r.data.error || "That note couldn't be saved.");
+    return "next";
+  }
+  async function push(code) {
+    if (busy[code]) return;
+    busy[code] = true; clearTimeout(timers[code]);
+    let how = "next";
+    try {
+      for (let i = 0; i < 1000 && how === "next"; i++) {
+        const s = who(code), n = s && read(code).find((x) => waiting(x) && !x.err);
+        if (!n) break;
+        how = await send(code, s, n);
+        if (how === "out") state[code] = "out";
+        tell({ code, id: n.id });
+      }
+    } finally { busy[code] = false; }
+    if (how === "later") soon(code, retryDelay(tries[code] = (tries[code] || 0) + 1)); else tries[code] = 0;
+  }
+  async function load(code, again = true) {
+    const s = who(code); if (!s) return;
+    const g = gen[code] || 0;
+    const r = await api(`/show/${code}/notes`, { token: s.token });
+    if ((who(code) || {}).id !== s.id) return;
+    if (!r.ok) { state[code] = r.status === 401 ? "out" : r.status === 0 ? "off" : "busy"; return tell({ code }); }
+    state[code] = "on";
+    // Something was saved or deleted while this list was on its way: it may be out of date, so only take newer versions.
+    const quiet = g === (gen[code] || 0) && !busy[code];
+    const theirs = new Map(r.data.notes.map((n) => [n.id, n])), redraw = [];
+    const list = read(code).filter((n) => n.del || n.dirty || !n.rev || theirs.has(n.id) || !quiet).map((n) => {
+      const t = theirs.get(n.id); theirs.delete(n.id);
+      if (!t || n.del || n.dirty || t.rev <= n.rev) return n;
+      redraw.push(n.id); return { ...t, n: (n.n || 0) + 1 };
+    });
+    if (quiet) for (const t of theirs.values()) list.push({ ...t, n: 0 });
+    write(code, list);
+    tell({ code, list: true }); redraw.forEach((id) => tell({ code, id, redraw: true }));
+    if (!quiet && again) setTimeout(() => load(code, false), 1500);
+    if (list.some(waiting)) push(code);
+  }
+  const codes = () => Object.keys(sessions());
+  const all = () => codes().flatMap((code) => read(code).filter((n) => !n.del && !unused(n)).map((n) => ({ ...n, code }))).sort((a, b) => b.updated - a.updated);
+  const pending = (code) => read(code).some(waiting);
+  const pushAll = () => { for (const c of codes()) if (pending(c)) push(c); };
+  addEventListener("online", pushAll);
+  document.addEventListener("visibilitychange", pushAll);
+  return {
+    get, edit, create, remove, addPhoto, photo, push, pushAll, load, all, pending, blank, unused,
+    loadAll: () => Promise.all(codes().map((c) => load(c))),
+    state: (code) => state[code] || "",
+    showName: (code) => (sessions()[code] || {}).showName || code,
+    onChange: (fn) => { tell = fn; },
+    // Signing out of a show clears its notes from the phone, except any that never reached the server.
+    forget(code, id) {
+      if (!id) return;
+      const list = read(code, id).filter((n) => waiting(n)), k = keyOf(code, id);
+      delete mem[k];
+      if (list.length) store.set(k, list); else store.del(k);
+    },
+  };
+})();
+// What a note says in one line, and as plain text to paste somewhere else.
+const noteName = (n) => n.title.trim() || n.body.trim().split("\n")[0].slice(0, 80) || (n.items.find((x) => x.t.trim()) || {}).t || (n.photos.length ? "Photo note" : "New note");
+function noteText(n) {
+  const items = n.items.filter((x) => x.t.trim()).map((x) => `${x.d ? "[x]" : "[ ]"} ${x.t.trim()}`).join("\n");
+  return [n.title.trim(), n.body.trim(), items, n.pin ? `${n.pin.kind === "buyer" ? "Buyer" : "Piece"}: ${n.pin.label}` : ""].filter(Boolean).join("\n\n");
+}
+
 // ---------- the chat app ----------
 function ChatApp(code, sess) {
   const CK = "asc.cache." + code, OK = "asc.outbox." + code, RK = "asc.read." + code;
@@ -1211,7 +1403,7 @@ function ChatApp(code, sess) {
   const navStack = [];
   let navAnim = "";
   const go = (v) => { const cur = view(); if (cur !== v) { navStack.push(cur); if (navStack.length > 30) navStack.shift(); navAnim = "push"; } location.hash = v; };
-  const parentOf = (v) => v === "held" ? "feed" : v === "insights" || v === "comments" || v === "holds" || v === "news" ? "buyers" : v.startsWith("post:") ? "feed" : v.startsWith("buy:") ? "buyers" : v.startsWith("dm:") ? "dms" : v.startsWith("ginfo:") ? "g:" + v.slice(6) : v.startsWith("g:") || v === "newgroup" ? "groups" : "group";
+  const parentOf = (v) => v === "held" ? "feed" : v === "insights" || v === "comments" || v === "holds" || v === "news" ? "buyers" : v === "notes" ? (isDirector() ? "visitors" : "buyers") : v.startsWith("notes:") || v.startsWith("note:") ? "notes" : v.startsWith("post:") ? "feed" : v.startsWith("buy:") ? "buyers" : v.startsWith("dm:") ? "dms" : v.startsWith("ginfo:") ? "g:" + v.slice(6) : v.startsWith("g:") || v === "newgroup" ? "groups" : "group";
   function goBack(swiped) {
     navAnim = swiped === true ? "fade" : "pop";
     const v = view();
@@ -1330,7 +1522,7 @@ function ChatApp(code, sess) {
       ${extra}<button class="iconbtn" data-go="people" aria-label="Who's here">${ICON.people}</button>
       <button class="iconbtn" data-go="me" aria-label="Your profile and settings">${S.me.photo ? avatar(S.me, "xs") : ICON.gear}</button></div>`;
   }
-  const backLabel = () => ({ group: "Show", dms: "DMs", groups: "Groups", buyers: "Buyers", visitors: "Visitors", feed: "Gallery" }[navStack.length ? navStack[navStack.length - 1] : parentOf(view())] || "Back");
+  const backLabel = () => ({ group: "Show", dms: "DMs", groups: "Groups", buyers: "Buyers", visitors: "Visitors", feed: "Gallery", notes: "Notes" }[navStack.length ? navStack[navStack.length - 1] : parentOf(view())] || "Back");
   function subBar(title, sub, extra = "") {
     return `<div class="appbar nav"><button class="backbtn" data-act="back" aria-label="Back">${ICON.back}<span>${esc(backLabel())}</span></button><div class="grow"><h2>${title}</h2>${sub ? `<div class="sub">${sub}</div>` : ""}</div><div class="navx">${extra}</div></div>`;
   }
@@ -1460,7 +1652,7 @@ function ChatApp(code, sess) {
     const g = S.gallery, ng = g.booth.length + g.pieces.length;
     const galRow = `<button class="galrow" data-go="booth"><span class="grow"><b>Booth and pieces</b><span class="small">${ng ? esc(galSummary().replace("On your QR page now: ", "On your QR page: ")) : "Add photos so buyers can tap a piece to ask about it"}</span></span><span aria-hidden="true">›</span></button>`;
     return `<section class="screen root">${topBar("Buyers")}${banners()}
-      <div class="scroll">${galRow}${holdsRow()}${commentsRow()}${insightsRow()}${newsRow()}${rows.length ? rows.map(({ b, last, n }) => `<button class="convo ${n ? "unread" : ""}" data-go="buy:${b.id}">${avatar({ id: b.id, name: b.name || "Visitor" })}<span class="who"><span class="top"><span class="nm">${esc(b.name || "Visitor")}</span>${b.phone ? `<span class="pill">Text</span>` : b.email ? `<span class="pill">Email</span>` : ""}${last ? `<span class="time">${fmtShort(last.ts)}</span>` : ""}</span><span class="pv">${last ? esc((last.from === S.me.id ? "You: " : "") + (last.body || (last.meta && last.meta.img ? "Photo" : ""))) : ""}</span></span>${n ? `<span class="badge">${n}</span>` : ""}</button>`).join("")
+      <div class="scroll">${galRow}${holdsRow()}${commentsRow()}${notesRow()}${insightsRow()}${newsRow()}${rows.length ? rows.map(({ b, last, n }) => `<button class="convo ${n ? "unread" : ""}" data-go="buy:${b.id}">${avatar({ id: b.id, name: b.name || "Visitor" })}<span class="who"><span class="top"><span class="nm">${esc(b.name || "Visitor")}</span>${b.phone ? `<span class="pill">Text</span>` : b.email ? `<span class="pill">Email</span>` : ""}${last ? `<span class="time">${fmtShort(last.ts)}</span>` : ""}</span><span class="pv">${last ? esc((last.from === S.me.id ? "You: " : "") + (last.body || (last.meta && last.meta.img ? "Photo" : ""))) : ""}</span></span>${n ? `<span class="badge">${n}</span>` : ""}</button>`).join("")
         : `<div class="empty"><p>When a buyer scans your QR card and sends a message, it shows up here.</p><a class="btn small" href="/s/${esc(code)}/cards?only=me">${ICON.qr} Your QR card</a></div>`}</div>${tabsHtml("buyers")}</section>`;
   }
   function vBuyer(bid) {
@@ -1483,7 +1675,7 @@ function ChatApp(code, sess) {
         <button class="btn small ghost" data-act="followed">Skip</button></div></div>`;
     }
     return `<section class="screen">${subBar(esc(b.name || "Visitor"), "Buyer · from your QR card")}
-      <div class="contactbar">${contact || `<span class="none">No phone or email. They see your reply when they come back to the page.</span>`}<a href="#" data-act="copy-buyer" data-id="${esc(bid)}">Copy their chat link</a>${b.phone && !b.moved ? `<a href="#" data-act="send-thread" data-id="${esc(bid)}" data-via="text">Text them the whole chat</a>` : ""}</div>${banners()}${moved}
+      <div class="contactbar">${contact || `<span class="none">No phone or email. They see your reply when they come back to the page.</span>`}${noteLink("buyer", bid)}<a href="#" data-act="copy-buyer" data-id="${esc(bid)}">Copy their chat link</a>${b.phone && !b.moved ? `<a href="#" data-act="send-thread" data-id="${esc(bid)}" data-via="text">Text them the whole chat</a>` : ""}</div>${banners()}${moved}
       ${chatArea([ch], "")}${follow}${composer(ch, "Reply to " + (b.name || "this buyer"))}</section>`;
   }
   function vGone(text) {
@@ -1769,6 +1961,7 @@ function ChatApp(code, sess) {
     return `<section class="screen root grouped">${topBar("Visitors")}
       <div class="scroll"><div class="pad">
         ${liveCard(d)}
+        ${notesRow()}
         <p class="label">Whole show</p>
         <div class="stats">${tile(t.visitors, "visitors in the app")}${tile(t.savers, "saved something")}${tile(t.saves, "saves")}${tile(t.visits, "booth visits")}${tile(t.qrScans, "booth QR scans")}${tile(t.typed, "booth numbers typed")}</div>
         <div class="card tint"><h3>Visitor QR</h3><p class="hint">Put this on tickets, the entrance sign and the map. Visitors open the show, type a booth number or scan a booth, and save what they like.</p>
@@ -1840,6 +2033,168 @@ function ChatApp(code, sess) {
         <p class="small">Only people who said yes to the letter and liked your work get your note. No prices are sent unless you write them.</p>
       </form></div></section>`;
   }
+  // ----- notes: private, one list across every show on this phone -----
+  const noteFilter = () => { const m = view().match(/^notes:(buyer|piece)\.(.+)$/); return m ? { kind: m[1], id: m[2] } : null; };
+  const pinnedNotes = (kind, id) => Notes.all().filter((n) => n.code === code && n.pin && n.pin.kind === kind && n.pin.id === id);
+  const loadNotes = (every) => { if (Date.now() - (S.notesAt || 0) < every) return; S.notesAt = Date.now(); setTimeout(() => Notes.loadAll(), 0); };
+  function notesRow() {
+    loadNotes(300000);
+    const n = Notes.all().length;
+    return `<button class="galrow" data-go="notes"><span class="grow"><b>Notes</b><span class="small">${n ? `${n} note${n === 1 ? "" : "s"}, private to you` : `${isDirector() ? "A load-in list, who to call, anything" : "What a buyer wants, a to-do list, anything"}. Private to you`}</span></span><span aria-hidden="true">›</span></button>`;
+  }
+  // On a buyer's chat or a piece: start a note about it, or see the ones you have.
+  function noteLink(kind, id, cls = "") {
+    const n = pinnedNotes(kind, id).length;
+    return n ? `<a href="#" ${cls} data-go="notes:${kind}.${esc(id)}">Your notes (${n})</a>` : `<a href="#" ${cls} data-act="note-new" data-kind="${kind}" data-id="${esc(id)}">Add a note</a>`;
+  }
+  const pinHtml = (p) => `<span class="notepin">${p.kind === "buyer" ? "Buyer" : "Piece"}: ${esc(p.label)}</span>`;
+  function vNotes() {
+    loadNotes(15000);
+    const f = noteFilter(), q = (S.nq || "").trim().toLowerCase(), many = Object.keys(sessions()).length > 1;
+    const list = f ? pinnedNotes(f.kind, f.id) : Notes.all();
+    const hit = list.filter((n) => !q || [noteText(n), Notes.showName(n.code)].join("\n").toLowerCase().includes(q));
+    const row = (n) => {
+      const items = n.items.filter((x) => x.t.trim()), done = items.filter((x) => x.d).length, name = noteName(n);
+      const rest = n.title.trim() ? n.body.trim() : n.body.trim().split("\n").slice(1).join(" ").trim();
+      const bits = [rest.replace(/\s+/g, " ").slice(0, 140), items.length ? `${done} of ${items.length} done` : "", n.photos.length ? `${n.photos.length} photo${n.photos.length === 1 ? "" : "s"}` : ""].filter(Boolean);
+      return `<button class="convo noterow" data-go="note:${esc(n.code)}.${esc(n.id)}"><span class="who"><span class="top"><span class="nm">${esc(name)}</span><span class="time">${fmtShort(n.updated)}</span></span>${bits.length ? `<span class="pv">${esc(bits.join(" · "))}</span>` : ""}${n.pin || many || n.dirty ? `<span class="notemeta">${n.pin ? pinHtml(n.pin) : ""}${many ? `<span>${esc(Notes.showName(n.code))}</span>` : ""}${n.dirty ? `<span>${n.err ? "Not saved yet" : "Waiting to save"}</span>` : ""}</span>` : ""}</span></button>`;
+    };
+    const states = Object.keys(sessions()).map((c) => [c, Notes.state(c)]);
+    const out = states.filter(([c, s]) => s === "out" && c !== code).map(([c]) => Notes.showName(c));
+    const hint = states.some(([, s]) => s === "off") ? "No signal. These are the notes on this phone, and new ones save when you're connected." : out.length ? `You're signed out of ${out.join(" and ")}, so new notes from there don't show.` : "";
+    const about = f && list[0] ? list[0].pin.label : "";
+    return `<section class="screen">${subBar("Notes", about ? esc(about) : "Private to you", `<button class="iconbtn" data-act="note-new" ${f ? `data-kind="${f.kind}" data-id="${esc(f.id)}"` : ""} aria-label="New note">${ICON.compose}</button>`)}
+      <div class="scroll">${list.length > 3 || q ? `<div class="searchbar"><span aria-hidden="true">${ICON.search}</span><input class="input" id="notes-q" data-draft="notesq" type="search" placeholder="Search your notes" autocomplete="off" aria-label="Search your notes"></div>` : ""}${hint ? `<p class="hint noteshint">${esc(hint)}</p>` : ""}
+        ${hit.map(row).join("")}${hit.length ? "" : q ? `<div class="empty"><p>No note matches “${esc(S.nq)}”.</p></div>` : `<div class="empty"><h3>No notes yet</h3><p>${isDirector() ? "Keep a load-in list, who to call or ideas for next year. Artists and visitors can't see your notes." : "Keep what a buyer is looking for, a load-in list or an idea for a piece. Other artists, the director and visitors can't see your notes."}</p><button class="btn small" data-act="note-new" ${f ? `data-kind="${f.kind}" data-id="${esc(f.id)}"` : ""}>Write a note</button></div>`}</div></section>`;
+  }
+  const noteAt = () => { const m = view().match(/^note:([A-Za-z0-9]+)\.(.+)$/); return m ? { c: m[1], id: m[2] } : null; };
+  // The buyers and pieces a note can point at: this show's, or the copy the phone keeps of another one.
+  function notePins(c) {
+    const d = c === code ? { buyers: S.buyers, gallery: S.gallery, me: S.me } : store.get("asc.cache." + c, {});
+    return { me: d.me || {}, buyers: d.buyers || [], pieces: (d.gallery && d.gallery.pieces) || [] };
+  }
+  function noteState(c, n) {
+    if (n.err) return `${n.err} It's still on this phone.`;
+    if (Notes.unused(n)) return "";
+    if (!n.dirty) return "Saved";
+    const s = Notes.state(c);
+    return s === "off" ? "No signal. Saved on this phone for now." : s === "out" ? "You're signed out of this show. Saved on this phone only." : s === "busy" ? "Saved on this phone. Trying again soon…" : "Saving…";
+  }
+  function vNote() {
+    const at = noteAt(), n = at && Notes.get(at.c, at.id);
+    if (!n) { loadNotes(5000); return vGone(at && !Notes.state(at.c) ? "Opening…" : "That note isn't here any more."); }
+    const pins = notePins(at.c), p = n.pin, there = p && p.id && (p.kind === "buyer" ? pins.buyers.some((b) => b.id === p.id) : pins.pieces.some((x) => x.id === p.id));
+    const hash = there ? (p.kind === "buyer" ? "buy:" + p.id : `post:${pins.me.id}.${p.id}`) : "";
+    const open = !there ? "" : at.c === code ? `<button type="button" class="linkbtn plain" data-go="${esc(hash)}">Open</button>` : `<a class="linkbtn plain" href="/s/${esc(at.c)}#${esc(hash)}">Open</a>`;
+    return `<section class="screen">${subBar("Note", esc(Notes.showName(at.c)))}
+      <div class="scroll"><div class="pad note" data-note="${esc(n.id)}">
+        <div class="card"><input class="input notetitle" data-nt="title" maxlength="${NOTE.title}" value="${esc(n.title)}" placeholder="Title" aria-label="Title" autocomplete="off">
+          <textarea class="textarea notebody" data-nt="body" maxlength="${NOTE.body}" placeholder="Write anything…" aria-label="Note">
+${esc(n.body)}</textarea></div>
+        <div class="card"><h3>Checklist</h3>${n.items.map((x, i) => `<div class="noteitem ${x.d ? "done" : ""}"><input type="checkbox" data-nt="done" data-i="${i}" ${x.d ? "checked" : ""} aria-label="Done: ${esc(x.t || "item " + (i + 1))}"><input class="input" data-nt="item" data-i="${i}" maxlength="${NOTE.item}" value="${esc(x.t)}" placeholder="To do" aria-label="Item ${i + 1}" autocomplete="off" enterkeyhint="next"><button type="button" class="iconbtn" data-act="note-item-del" data-i="${i}" aria-label="Remove item ${i + 1}">✕</button></div>`).join("")}
+          ${n.items.length < NOTE.items ? `<button type="button" class="btn small ghost" data-act="note-item-add">Add an item</button>` : ""}</div>
+        <div class="card"><h3>Photos</h3><div class="galgrid">${n.photos.map((id, i) => `<div class="galtile"><button type="button" class="galimg" data-np="${esc(id)}" aria-label="Open photo ${i + 1}"><span class="small">Loading…</span></button><button type="button" class="galx" data-act="note-photo-del" data-id="${esc(id)}" aria-label="Remove photo ${i + 1}">✕</button></div>`).join("")}${n.photos.length < NOTE.photos ? `<button type="button" class="galadd" data-act="note-photo">+ Add a photo</button>` : ""}</div></div>
+        <div class="card"><h3>About</h3>${p ? `<div class="notelink"><span class="grow">${pinHtml(p)}</span>${open}<button type="button" class="linkbtn" data-act="note-unpin">Unlink</button></div>` : `<button type="button" class="btn small ghost" data-act="note-pin">Link to a buyer or piece</button>`}</div>
+        <p class="small" id="note-state" aria-live="polite">${esc(noteState(at.c, n))}</p>
+        <div class="btnrow"><button type="button" class="btn small ghost" data-act="note-copy">Copy as text</button><button type="button" class="btn small ghost danger" data-act="note-del">Delete note</button></div>
+      </div></div></section>`;
+  }
+  function growNote() {
+    const el = $(".notebody", app); if (!el) return;
+    const sc = $(".scroll", app), top = sc ? sc.scrollTop : 0;
+    el.style.height = "auto"; el.style.height = Math.max(120, el.scrollHeight) + "px";
+    if (sc) sc.scrollTop = top;
+  }
+  // After a note is drawn: size the text box, and bring in its photos.
+  function noteDrawn() {
+    const at = noteAt(); if (!at) return;
+    growNote();
+    for (const b of $$("[data-np]", app)) Notes.photo(at.c, b.dataset.np).then((src) => {
+      if (!b.isConnected) return;
+      if (!src) { b.textContent = "Needs signal"; return; }
+      b.innerHTML = `<img src="${esc(src)}" alt="">`; b.dataset.photo = src;
+    });
+  }
+  const showNoteState = () => { const at = noteAt(), n = at && Notes.get(at.c, at.id), el = $("#note-state", app); if (n && el) el.textContent = noteState(at.c, n); };
+  const drawNote = (focus) => { lastHtml = ""; render({ note: true }); const el = focus != null && $(`[data-nt="item"][data-i="${focus}"]`, app); if (el) el.focus(); };
+  Notes.onChange((c) => {
+    const at = noteAt(), v = view();
+    if (at && c.code === at.c && c.id === at.id) {
+      if (c.to) { history.replaceState(null, "", `#note:${at.c}.${c.to}`); return drawNote(); }
+      return c.redraw ? drawNote() : showNoteState();
+    }
+    if (at && c.list && !$("[data-note]", app)) return drawNote(); // it was still on its way
+    if (v === "notes" || v.startsWith("notes:") || ((v === "buyers" || v.startsWith("buy:")) && c.list)) render();
+  });
+  Notes.pushAll();
+  function newNote(kind, id) {
+    const pins = notePins(code), x = kind === "buyer" ? pins.buyers.find((b) => b.id === id) : kind === "piece" ? pins.pieces.find((p) => p.id === id) : null;
+    go(`note:${code}.${Notes.create(code, x ? { kind, id, label: kind === "buyer" ? x.name || "Visitor" : x.title || "Untitled" } : null)}`);
+  }
+  function pinSheet() {
+    const at = noteAt(); if (!at) return;
+    const { buyers, pieces } = notePins(at.c);
+    const row = (kind, id, name, sub) => `<button type="button" class="choice" data-kind="${kind}" data-id="${esc(id)}" data-label="${esc(name)}"><span class="who"><span class="nm">${esc(name)}</span>${sub ? `<br><span class="md">${esc(sub)}</span>` : ""}</span></button>`;
+    const html = (buyers.length ? `<p class="label">Buyers</p><div class="choices">${buyers.map((b) => row("buyer", b.id, b.name || "Visitor", b.phone || b.email || "")).join("")}</div>` : "")
+      + (pieces.length ? `<p class="label">Your pieces</p><div class="choices">${pieces.map((x) => row("piece", x.id, x.title || "Untitled", x.price || "")).join("")}</div>` : "");
+    const w = openSheet(`<div class="sheet-hero"><h3>What's this note about?</h3></div>${html || `<p class="hint center">When a buyer messages you, or you add a piece, you can link it here.</p>`}`, { label: "Link this note" });
+    w.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-kind]"); if (!b) return;
+      Notes.edit(at.c, at.id, (n) => { n.pin = { kind: b.dataset.kind, id: b.dataset.id, label: b.dataset.label.slice(0, 80) }; }, 0);
+      closeSheet(); drawNote();
+    });
+  }
+  async function noteAct(act, t) {
+    if (act === "note-new") return newNote(t.dataset.kind, t.dataset.id);
+    const at = noteAt(), n = at && Notes.get(at.c, at.id); if (!n) return;
+    const change = (fn) => Notes.edit(at.c, at.id, fn);
+    if (act === "note-item-add") { change((x) => x.items.push({ t: "", d: false })); return drawNote(n.items.length); }
+    if (act === "note-item-del") { change((x) => x.items.splice(Number(t.dataset.i), 1)); return drawNote(); }
+    if (act === "note-pin") return pinSheet();
+    if (act === "note-unpin") { change((x) => { x.pin = null; }); return drawNote(); }
+    if (act === "note-copy") return copyText(noteText(n), "Copied. Paste it anywhere");
+    if (act === "note-photo-del") { if (!confirm("Remove this photo from the note?")) return; change((x) => { x.photos = x.photos.filter((p) => p !== t.dataset.id); }); return drawNote(); }
+    if (act === "note-photo") {
+      const ph = await pickPhoto(); if (!ph) return;
+      Notes.addPhoto(at.c, at.id, ph);
+      const now = noteAt(); if (now && now.id === at.id) drawNote();
+      return;
+    }
+    if (act === "note-del") {
+      if (!Notes.blank(n) && !confirm("Delete this note? You can't get it back.")) return;
+      Notes.remove(at.c, at.id); toast("Note deleted"); return goBack();
+    }
+  }
+  app.addEventListener("input", (e) => {
+    const k = e.target.dataset && e.target.dataset.nt, at = noteAt();
+    if (!k || !at || k === "done") return;
+    const v = e.target.value, i = Number(e.target.dataset.i);
+    Notes.edit(at.c, at.id, (n) => { if (k === "item") { if (n.items[i]) n.items[i].t = v; } else n[k] = v; });
+    if (k === "body") growNote();
+    showNoteState();
+  });
+  app.addEventListener("change", (e) => {
+    const at = noteAt();
+    if (!at || !(e.target.dataset && e.target.dataset.nt === "done")) return;
+    const i = Number(e.target.dataset.i), on = e.target.checked;
+    Notes.edit(at.c, at.id, (n) => { if (n.items[i]) n.items[i].d = on; });
+    e.target.closest(".noteitem").classList.toggle("done", on);
+    showNoteState();
+  });
+  app.addEventListener("keydown", (e) => {
+    const at = noteAt();
+    if (!at || !e.target.dataset || e.target.dataset.nt !== "item" || e.isComposing) return;
+    const i = Number(e.target.dataset.i), n = Notes.get(at.c, at.id); if (!n) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (!e.target.value.trim() || n.items.length >= NOTE.items) return;
+      Notes.edit(at.c, at.id, (x) => x.items.splice(i + 1, 0, { t: "", d: false })); drawNote(i + 1);
+    } else if (e.key === "Backspace" && !e.target.value) {
+      e.preventDefault();
+      Notes.edit(at.c, at.id, (x) => x.items.splice(i, 1)); drawNote(Math.max(0, i - 1));
+    }
+  });
+
   // The director's collector letter: who it reaches, the note on top, preview, and send (at most every three months).
   async function loadLetter() {
     const r = await api(`/show/${code}/letter`, { token });
@@ -1954,7 +2309,7 @@ function ChatApp(code, sess) {
     setTimeout(pick, 50);
   }
   function ownTools(pc) {
-    return `<div class="owntools"><button class="btn small ghost" data-act="toggle-sold" data-pid="${esc(pc.id)}">${pc.sold ? "Mark available" : "Mark sold"}</button><button class="btn small ghost" data-go="booth">Edit title and price</button></div>`;
+    return `<div class="owntools"><button class="btn small ghost" data-act="toggle-sold" data-pid="${esc(pc.id)}">${pc.sold ? "Mark available" : "Mark sold"}</button><button class="btn small ghost" data-go="booth">Edit title and price</button>${noteLink("piece", pc.id, `class="btn small ghost"`)}</div>`;
   }
   function vComments() {
     if (S.comments.length) { S.read.comments = Math.max(S.read.comments || 0, ...S.comments.map((c) => c.ts)); saveRead(); }
@@ -2037,6 +2392,8 @@ function ChatApp(code, sess) {
   function render(opts = {}) {
     const v = view();
     if (opts.soft && ["refer", "me", "people", "booth", "insights", "visitors", "comments", "holds", "news"].includes(v)) { updateBadges(); return; }
+    // An open note is only redrawn on purpose, so typing is never interrupted.
+    if (v.startsWith("note:") && app.dataset.view === v && !opts.note) { updateBadges(); return; }
     const prevScroller = $("#scroller");
     const listScroll = !prevScroller && $(".scroll", app), listTop = listScroll ? listScroll.scrollTop : 0;
     const wasAtBottom = !prevScroller || nearBottom(prevScroller);
@@ -2065,6 +2422,8 @@ function ChatApp(code, sess) {
     else if (v === "insights") html = vInsights();
     else if (v === "holds") html = vHolds();
     else if (v === "news") html = vNews();
+    else if (v === "notes" || v.startsWith("notes:")) html = vNotes();
+    else if (v.startsWith("note:")) html = vNote();
     else if (v === "visitors" && isDirector()) html = vVisitors();
     else if (v === "feed") html = vFeed();
     else if (v === "comments") html = vComments();
@@ -2087,10 +2446,11 @@ function ChatApp(code, sess) {
       if (el._bound) continue;
       el._bound = true;
       if (S.draft[k] != null) el.value = S.draft[k];
-      el.addEventListener("input", () => { S.draft[k] = el.value; if (el.tagName === "TEXTAREA" && el.id === "compose-input") { autosize(el); sendTyping(k.slice(2), !el.value.trim()); } if (k === "refq") { S.refer.q = el.value; rerenderKeepFocus(); } if (k === "dmq") { S.dmq = el.value; rerenderKeepFocus(); } if (k === "ngq") { S.ng.q = el.value; rerenderKeepFocus(); } });
+      el.addEventListener("input", () => { S.draft[k] = el.value; if (el.tagName === "TEXTAREA" && el.id === "compose-input") { autosize(el); sendTyping(k.slice(2), !el.value.trim()); } if (k === "refq") { S.refer.q = el.value; rerenderKeepFocus(); } if (k === "dmq") { S.dmq = el.value; rerenderKeepFocus(); } if (k === "ngq") { S.ng.q = el.value; rerenderKeepFocus(); } if (k === "notesq") { S.nq = el.value; rerenderKeepFocus(); } });
       if (k === active && document.activeElement !== el) { el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch {} }
     }
     const ci = $("#compose-input"); if (ci) autosize(ci);
+    noteDrawn();
     const sc = $("#scroller");
     if (sc) {
       sc.scrollTop = !sameView || wasAtBottom || opts.stick ? sc.scrollHeight : prevTop;
@@ -2145,6 +2505,7 @@ function ChatApp(code, sess) {
     if (t.dataset.urgent) { S.annUrgent = t.dataset.urgent === "1"; return render(); }
     const act = t.dataset.act;
     if (act === "back") { e.preventDefault(); return goBack(); }
+    if (act.startsWith("note-")) { e.preventDefault(); return noteAct(act, t); }
     if (act === "to-bottom") { pill = 0; t.remove(); lastHtml = ""; const sc = $("#scroller"); if (sc) sc.scrollTo({ top: sc.scrollHeight, behavior: "smooth" }); return; }
     if (act === "me-photo") {
       const ph = await pickPhotoPair(); if (!ph) return;
@@ -2282,7 +2643,8 @@ function ChatApp(code, sess) {
     if (act === "followed") { S.followup = null; setTimeout(render, 300); return; }
     if (act === "share-invite") return shareOrCopy(S.show.name, `Join the ${S.show.name} show chat. Code ${code}:`, `${origin}/s/${code}`);
     if (act === "leave") {
-      if (!confirm("Sign out of this show on this phone? You'll need your sign-in link to get back in as yourself.")) return;
+      if (Notes.pending(code)) await Notes.push(code);
+      if (!confirm(`Sign out of this show on this phone? You'll need your sign-in link to get back in as yourself.${Notes.pending(code) ? " Some notes haven't been saved yet. They'll wait on this phone until you sign back in." : ""}`)) return;
       dropSession(code); location.href = "/?home"; return;
     }
     if (act === "link") {

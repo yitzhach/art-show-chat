@@ -8,6 +8,8 @@ import { HELD, screenGuestComment, turnstileOn, verifyTurnstile } from "./guard.
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const REACTIONS = ["heart", "up", "down", "haha", "bang", "q"];
 const PIECE_RX = ["clap", "heart", "wow", "fire", "bravo", "spark"];
+// Notes: how much one note holds, and how many each person can keep in one show.
+const NOTE = { title: 120, body: 10000, item: 200, items: 100, photos: 6, label: 80, notes: 500, allPhotos: 200 };
 const LIMITS = { comment: 500, bio: 300, group: 40, name: 60, booth: 12, medium: 80, body: 2000, phone: 30, email: 120, venue: 120, dates: 80 };
 
 function json(data, status = 200) {
@@ -198,6 +200,11 @@ export class ShowRoom extends DurableObject {
         note TEXT DEFAULT '', status TEXT DEFAULT 'asked', until INTEGER DEFAULT 0, reminded INTEGER DEFAULT 0, created INTEGER, updated INTEGER);
       CREATE INDEX IF NOT EXISTS holds_artist ON holds(artist, created);
       CREATE INDEX IF NOT EXISTS holds_visitor ON holds(visitor);
+      CREATE TABLE IF NOT EXISTS notes (
+        member TEXT, id TEXT, title TEXT DEFAULT '', body TEXT DEFAULT '', items TEXT DEFAULT '[]', photos TEXT DEFAULT '[]',
+        pin_kind TEXT DEFAULT '', pin_id TEXT DEFAULT '', pin_label TEXT DEFAULT '', rev INTEGER DEFAULT 1, edit TEXT DEFAULT '',
+        created INTEGER, updated INTEGER, deleted INTEGER DEFAULT 0, PRIMARY KEY (member, id));
+      CREATE TABLE IF NOT EXISTS note_photos (owner TEXT, id TEXT, type TEXT, size INTEGER, data BLOB, created INTEGER, PRIMARY KEY (owner, id));
     `);
     // Columns added after the first release.
     for (const sql of [
@@ -1215,6 +1222,11 @@ export class ShowRoom extends DurableObject {
       if (path === "/hold/decide" && method === "POST") return this.holdDecide(p.row, await readJson(req), show);
       if (path === "/news" && method === "GET") return json({ news: this.newsOf(p.row.id) });
       if (path === "/news" && method === "POST") return this.saveNews(p.row, await readJson(req));
+      if (path === "/notes" && method === "GET") return json({ notes: this.notesOf(p.row.id) });
+      if (path === "/notes" && method === "POST") return this.saveNote(p.row, await readJson(req));
+      if (path === "/notes/delete" && method === "POST") return this.deleteNote(p.row, await readJson(req));
+      if (path.startsWith("/notes/photo/") && method === "POST") return this.addNotePhoto(p.row, path.slice(13), req);
+      if (path.startsWith("/notes/photo/") && method === "GET") return this.notePhoto(p.row, path.slice(13));
 
       if (p.row.role !== "director") return err("Only the show director can do that.", 403);
       if (path === "/show" && method === "POST") return this.updateShow(show, await readJson(req));
@@ -2177,6 +2189,108 @@ export class ShowRoom extends DurableObject {
     const row = this.sql.exec("SELECT type, data FROM images WHERE id = ?", id).toArray()[0];
     if (!row) return err("Not found", 404);
     return new Response(row.data, { headers: { "content-type": row.type, "cache-control": "public, max-age=31536000, immutable" } });
+  }
+
+  // ---------- notes: private to the person who wrote them, directors included ----------
+  // Every read and write is limited to the member asking. A deleted note keeps only its id, so a phone that was
+  // offline can't bring it back. Photos live apart from the images table, because those open for anyone with the address.
+  noteRow(memberId, id) {
+    return this.sql.exec("SELECT * FROM notes WHERE member = ? AND id = ?", memberId, id).toArray()[0] || null;
+  }
+  noteOut(r) {
+    return {
+      id: r.id, title: r.title, body: r.body, items: JSON.parse(r.items || "[]"), photos: JSON.parse(r.photos || "[]"),
+      pin: r.pin_kind ? { kind: r.pin_kind, id: r.pin_id, label: r.pin_label } : null,
+      rev: r.rev, edit: r.edit, created: r.created, updated: r.updated,
+    };
+  }
+  notesOf(memberId) {
+    return this.sql.exec("SELECT * FROM notes WHERE member = ? AND deleted = 0 ORDER BY updated DESC", memberId).toArray().map((r) => this.noteOut(r));
+  }
+  // A note can point at one of the member's own buyers or pieces. The name is kept, so the note still
+  // makes sense if the piece or buyer is gone later.
+  notePin(me, pin, row) {
+    const kind = pin && ["buyer", "piece"].includes(pin.kind) ? pin.kind : "";
+    if (!kind) return { kind: "", id: "", label: "" };
+    const id = clean(pin.id, 40);
+    if (kind === "buyer") {
+      const b = this.buyer(id);
+      if (b && b.artist_id === me.id) return { kind, id, label: clean(b.name, NOTE.label) || "Visitor" };
+    } else {
+      const pc = this.galleryPiece(me.id, id);
+      if (pc) return { kind, id, label: clean(pc.title, NOTE.label) || "Untitled" };
+    }
+    if (row && row.pin_kind === kind && row.pin_id === id) return { kind, id, label: row.pin_label };
+    const label = clean(pin.label, NOTE.label);
+    return label ? { kind, id: "", label } : { kind: "", id: "", label: "" };
+  }
+  saveNote(me, body) {
+    const id = String(body.id || "");
+    if (!/^[A-Za-z0-9-]{8,40}$/.test(id)) return err("That note couldn't be saved.");
+    const row = this.noteRow(me.id, id);
+    if (row && row.deleted) return json({ error: "That note was deleted.", gone: true }, 409);
+    // Changed on another phone since this one last saw it: hand back the newer one, and the app keeps both.
+    if (row && Number(body.rev) !== row.rev) return json({ error: "That note changed on another phone.", note: this.noteOut(row) }, 409);
+    if (!row) {
+      const n = this.sql.exec("SELECT COUNT(*) AS n FROM notes WHERE member = ? AND deleted = 0", me.id).one().n;
+      if (n >= NOTE.notes) return err(`You can keep up to ${NOTE.notes} notes in one show. Delete one you don't need first.`);
+    }
+    // Text is kept as typed (spaces and new lines too), without the odd control character.
+    const text = (v, max) => (v == null ? "" : String(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").slice(0, max));
+    const items = (Array.isArray(body.items) ? body.items : []).filter((x) => x && typeof x === "object").slice(0, NOTE.items).map((x) => ({ t: text(x.t, NOTE.item), d: !!x.d }));
+    const mine = new Set(this.sql.exec("SELECT id FROM note_photos WHERE owner = ?", me.id).toArray().map((r) => r.id));
+    const photos = [...new Set((Array.isArray(body.photos) ? body.photos : []).filter((x) => typeof x === "string" && mine.has(x)))].slice(0, NOTE.photos);
+    const pin = this.notePin(me, body.pin, row);
+    const now = Date.now();
+    const when = (v, d) => { const n = Math.floor(Number(v)); return n > 0 && n <= now ? n : d; };
+    const rev = (row ? row.rev : 0) + 1;
+    this.sql.exec(
+      `INSERT INTO notes (member, id, title, body, items, photos, pin_kind, pin_id, pin_label, rev, edit, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(member, id) DO UPDATE SET title = excluded.title, body = excluded.body, items = excluded.items, photos = excluded.photos,
+         pin_kind = excluded.pin_kind, pin_id = excluded.pin_id, pin_label = excluded.pin_label, rev = excluded.rev, edit = excluded.edit, updated = excluded.updated`,
+      me.id, id, text(body.title, NOTE.title), text(body.body, NOTE.body), JSON.stringify(items), JSON.stringify(photos),
+      pin.kind, pin.id, pin.label, rev, clean(body.edit, 40), row ? row.created : when(body.created, now), when(body.updated, now)
+    );
+    if (row) this.dropNotePhotos(me.id, JSON.parse(row.photos || "[]").filter((x) => !photos.includes(x)));
+    return json({ note: this.noteOut(this.noteRow(me.id, id)) });
+  }
+  deleteNote(me, body) {
+    const id = String(body.id || "");
+    if (!/^[A-Za-z0-9-]{8,40}$/.test(id)) return err("That note isn't here.", 404);
+    const row = this.noteRow(me.id, id);
+    if (row && !row.deleted) {
+      this.sql.exec("UPDATE notes SET title = '', body = '', items = '[]', photos = '[]', pin_kind = '', pin_id = '', pin_label = '', rev = rev + 1, deleted = ? WHERE member = ? AND id = ?", Date.now(), me.id, id);
+      this.dropNotePhotos(me.id, JSON.parse(row.photos || "[]"));
+    }
+    return json({ ok: true });
+  }
+  // Photos no note uses any more. One shared by another note (a kept copy) stays.
+  dropNotePhotos(memberId, ids) {
+    if (!ids.length) return;
+    const used = new Set(this.sql.exec("SELECT photos FROM notes WHERE member = ? AND deleted = 0", memberId).toArray().flatMap((r) => JSON.parse(r.photos || "[]")));
+    for (const id of ids) if (!used.has(id)) this.sql.exec("DELETE FROM note_photos WHERE owner = ? AND id = ?", memberId, id);
+  }
+  // The phone picks the id, so sending the same photo again after a lost answer doesn't make a second one.
+  async addNotePhoto(me, id, req) {
+    if (!/^[A-Za-z0-9]{16,40}$/.test(id)) return err("That photo couldn't be added.");
+    const type = (req.headers.get("content-type") || "").split(";")[0].trim();
+    if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(type)) return err("Send a photo (JPEG, PNG, WebP or GIF).");
+    const buf = await req.arrayBuffer();
+    if (!buf.byteLength) return err("That photo was empty.");
+    if (buf.byteLength > 1900000) return err("That photo is too big. Try a smaller one.", 413);
+    if (this.sql.exec("SELECT COUNT(*) AS n FROM note_photos WHERE owner = ? AND id = ?", me.id, id).one().n) return json({ id });
+    const now = Date.now();
+    if (this.sql.exec("SELECT COUNT(*) AS n FROM note_photos WHERE owner = ? AND created > ?", me.id, now - 3600e3).one().n >= 120) return err("Too many photos in the last hour.", 429);
+    // Tidy up photos that were sent but never made it into a note.
+    this.dropNotePhotos(me.id, this.sql.exec("SELECT id FROM note_photos WHERE owner = ? AND created < ?", me.id, now - 86400e3).toArray().map((r) => r.id));
+    if (this.sql.exec("SELECT COUNT(*) AS n FROM note_photos WHERE owner = ?", me.id).one().n >= NOTE.allPhotos) return err(`Your notes can hold up to ${NOTE.allPhotos} photos in one show. Delete some you don't need first.`);
+    this.sql.exec("INSERT INTO note_photos (owner, id, type, size, data, created) VALUES (?, ?, ?, ?, ?, ?)", me.id, id, type, buf.byteLength, buf, now);
+    return json({ id });
+  }
+  notePhoto(me, id) {
+    const row = this.sql.exec("SELECT type, data FROM note_photos WHERE owner = ? AND id = ?", me.id, id).toArray()[0];
+    if (!row) return err("Not found", 404);
+    return new Response(row.data, { headers: { "content-type": row.type, "cache-control": "private, max-age=31536000, immutable", vary: "authorization" } });
   }
 
   // A buyer chose to carry on by text, email or Instagram. The artist sees a note in the chat.
